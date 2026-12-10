@@ -1,4 +1,4 @@
-# Epic 1 Context: 安全进入并建立可识别的图书与学生资料
+# E1 上下文：安全进入并建立可识别的图书与学生资料
 
 <!-- Compiled from planning artifacts. Edit freely. Regenerate with compile-epic-context if planning docs change. -->
 

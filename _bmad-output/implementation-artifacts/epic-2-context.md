@@ -1,4 +1,4 @@
-# Epic 2 Context: 按规则完成借还及异常处理
+# E2 上下文：按规则完成借还及异常处理
 
 <!-- Compiled from planning artifacts. Edit freely. Regenerate with compile-epic-context if planning docs change. -->
 
