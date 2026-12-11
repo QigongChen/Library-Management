@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}登录 · 班级图书角{% endblock %}
+{% block content %}
+<section class="card" aria-labelledby="login-title">
+  <h1 id="login-title">共用账号登录</h1>
+  <p>请使用班级管理员共用账号。</p>
+  <form method="post" action="{% url 'login' %}">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="{{ form.username.id_for_label }}">账号</label>
+    {{ form.username }}{{ form.username.errors }}
+    <label for="{{ form.password.id_for_label }}">密码</label>
+    {{ form.password }}{{ form.password.errors }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit">登录</button>
+  </form>
+</section>
+{% endblock %}

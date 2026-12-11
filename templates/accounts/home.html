@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="card">
+  <h1>已登录</h1>
+  <p>当前共用账号：<strong>{{ request.user.username }}</strong></p>
+  <form method="post" action="{% url 'logout' %}">
+    {% csrf_token %}
+    <button type="submit">退出登录</button>
+  </form>
+</section>
+{% endblock %}

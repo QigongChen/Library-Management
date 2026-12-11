@@ -1,0 +1,13 @@
+:root { font-family: system-ui, "Microsoft YaHei", sans-serif; color: #183334; background: #f3f6f4; }
+body { margin: 0; }
+header { padding: 1.2rem max(1.2rem, calc((100vw - 960px) / 2)); background: #153e37; }
+header a { color: white; text-decoration: none; font-weight: 700; }
+main { max-width: 960px; margin: 3rem auto; padding: 0 1.2rem; }
+.card { max-width: 420px; padding: 2rem; margin: auto; border: 1px solid #cad9d1; border-radius: 12px; background: white; }
+h1 { margin-top: 0; font-size: 1.7rem; }
+p { line-height: 1.6; }
+label { display: block; margin-top: 1rem; margin-bottom: .4rem; font-weight: 600; }
+input:not([type=hidden]) { box-sizing: border-box; width: 100%; padding: .7rem; border: 1px solid #758f86; border-radius: 4px; font: inherit; }
+button { margin-top: 1.5rem; padding: .75rem 1.5rem; background: #176450; color: white; border: 0; border-radius: 5px; font: inherit; cursor: pointer; }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #b57715; outline-offset: 3px; }
+.errorlist { color: #a02a21; padding-left: 1.2rem; line-height: 1.5; }
