@@ -5,6 +5,7 @@
 # 再后续：用户确认已手动验收上述步骤，Story1.1转done；其余故事保持backlog，epic-1仍in-progress。
 # Story1.2：实现、43项测试和三路内置评审完成，等待人工验收；保持review，不标done。
 # 后续：用户明确确认Story1.2人工验收通过，转done；1.3尚未开始。此前状态注释为阶段历史。
+# Story1.3：实现、最终101项测试及三路内置评审修正完成；保持review等待人工验收。实验Y未启动，未实施其他故事。
 generated: '2026-12-10'
 project: Library-Management
 tracking_system: file-system
@@ -35,6 +36,6 @@ development_status:
   4-1-查询当前逾期名单并人工提醒: backlog
   4-2-核对首页四项统计与库存明细: backlog
   epic-4-retrospective: optional
-last_updated: 2026-12-11 21:54
+last_updated: 2026-12-11
 project_key: NOKEY
 story_location: _bmad-output/implementation-artifacts

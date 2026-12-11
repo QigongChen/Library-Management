@@ -78,7 +78,7 @@ Story 1.2 的逐AC结果和人工验收步骤见 [Story 1.2 验证记录](_bmad-
 - 锁竞争或路径权限错误：停止重复服务、检查目录可写后重试。首次生成密钥时串行启动；不要同时在新目录启动多个进程。
 - 停服备份：确认服务已停止后复制 `.local` 到安全目录。恢复前先保留当前副本，再恢复原库及原密钥；不要只换密钥或直接SQL修补。
 
-Story 1.1 的19项回归保留；accounts共43项，公共核心19项，catalog29项。公共准备证据见 [公共核心验证记录](_bmad-output/implementation-artifacts/library-core-verification.md)，实体册逐AC及人工步骤见 [Story 1.3 验证记录](_bmad-output/implementation-artifacts/story-1-3-verification.md)。其他两台开发机、评审机和离线安装尚未实测。
+Story 1.1 的19项回归保留；最终101项测试通过（63.939秒），其中accounts43项、公共核心22项、catalog36项。三路内置评审和修正复核完成，Story 1.3保持review等待人工验收。公共准备证据见 [公共核心验证记录](_bmad-output/implementation-artifacts/library-core-verification.md)，实体册逐AC及人工步骤见 [Story 1.3 验证记录](_bmad-output/implementation-artifacts/story-1-3-verification.md)。其他两台开发机、评审机和离线安装尚未实测。
 
 ## 实体册登记与查询（Story 1.3）
 

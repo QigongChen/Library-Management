@@ -136,3 +136,33 @@ class CatalogConcurrencyTests(TransactionTestCase):
         self.assertEqual(BookCopy.objects.count(), 1)
         with self.assertNumQueries(0, using='read'):
             self.assertEqual(json.loads(json.dumps(result))['total'], 0)
+
+    def test_commit_busy_after_receipt_insert_rolls_back_all_and_retries_same_uuid(self):
+        reader = sqlite3.connect(connections['default'].settings_dict['NAME'], timeout=0)
+        inserted = []
+        original_save = RequestReceipt.save
+        def observed_save(receipt, *args, **kwargs):
+            result = original_save(receipt, *args, **kwargs)
+            inserted.append(self.counts())
+            return result
+        try:
+            reader.execute('BEGIN DEFERRED')
+            reader.execute('SELECT count(*) FROM catalog_bookcopy').fetchone()
+            with patch.object(RequestReceipt, 'save', observed_save):
+                start = time.monotonic()
+                with self.assertRaises(DomainError) as error:
+                    execute('REGISTER_COPY', self.payload, self.context)
+            elapsed = time.monotonic() - start
+            self.assertEqual(inserted, [dict.fromkeys(['copies', 'operations', 'resources', 'receipts'], 1)])
+            self.assertEqual((error.exception.code, error.exception.status), ('BUSY', 503))
+            self.assertGreaterEqual(elapsed, 4.5)
+            self.assertEqual(self.counts(), dict.fromkeys(['copies', 'operations', 'resources', 'receipts'], 0))
+            print('CATALOG_COMMIT_BUSY ' + json.dumps({'request_id': self.context.request_id,
+                'before_commit_counts': inserted[0], 'elapsed_seconds': round(elapsed, 3),
+                'error': error.exception.as_dict(), 'after_rollback_counts': self.counts()}, ensure_ascii=False))
+        finally:
+            reader.rollback()
+            reader.close()
+        result = execute('REGISTER_COPY', self.payload, self.context)
+        self.assertEqual(result['request_id'], self.context.request_id)
+        self.assertEqual(self.counts(), dict.fromkeys(['copies', 'operations', 'resources', 'receipts'], 1))

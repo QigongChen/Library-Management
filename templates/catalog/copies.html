@@ -28,8 +28,8 @@
 <section class="panel">
   <h2>查询实体册</h2>
   <form method="get" action="{% url 'copies' %}">
-    <label for="filter-code">册号（精确）</label><input id="filter-code" name="copy_code" value="{{ filters.copy_code }}" maxlength="64">
-    <label for="filter-title">书名包含</label><input id="filter-title" name="title" value="{{ filters.title }}" maxlength="200">
+    <label for="filter-code">册号（精确）</label><input id="filter-code" name="copy_code" value="{{ filters.copy_code }}">
+    <label for="filter-title">书名包含</label><input id="filter-title" name="title" value="{{ filters.title }}">
     <button type="submit">查询</button>
   </form>
   <p>共 {{ listing.total }} 册 · 第 {{ listing.page }} 页 · 截至 {{ display_time }}（北京时间）</p>

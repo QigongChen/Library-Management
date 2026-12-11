@@ -2,7 +2,7 @@
 title: 'Story 1.3 登记并查询实体册'
 type: 'feature'
 created: '2026-12-11'
-status: 'review'
+status: 'in-review'
 baseline_commit: '61f421db16e6a525643611cfba26407603b4cdc4'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -49,13 +49,13 @@ default短IMMEDIATE、timeout=5；read同文件DEFERRED且query_only，仅defaul
 
 ## Tasks & Acceptance
 
-- [ ] `library_core/{models,serialization,errors,commands,queries}.py`、`migrations/0001_initial.py`：共享审计/资源/收据及事务/幂等边界；只用测试策略验证候选无关核心。
-- [ ] `library_core/{apps,db,routers}.py`、`config/settings.py`：同文件read、query_only及禁止read迁移；配置不破坏已有登录库。
-- [ ] `experiment-A-isolation-check.md`：若选A，公共基础验证后单独冻结全长提交，保存同基线隔离方案；未记录实验控制条件前不开始X。
-- [ ] `catalog/{apps,models,commands,queries}.py`、`migrations/0001_initial.py`：BookCopy与REGISTER_COPY、copies投影；无未来业务命令。
-- [ ] `catalog/{forms,views,urls}.py`、`templates/catalog/{copies,receipt}.html`、`config/urls.py`、`templates/accounts/home.html`：GET/POST /copies、GET /requests/:request_id、导航及身份字段、错误/重试反馈。
-- [ ] `library_core/tests/`、`catalog/tests/`、`accounts/tests/test_auth.py`：矩阵、锁内身份和快照、收据重放、故障、只读快照、文件库独立连接并发及1.1/1.2回归。
-- [ ] `README.md`、`story-1-3-verification.md`、`sprint-status.yaml`：真实命令、逐AC结果、手动步骤、B/C接缝；仅测过内容可勾选，人工前不done。
+- [x] `library_core/{models,serialization,errors,commands,queries}.py`、`migrations/0001_initial.py`：共享审计/资源/收据及事务/幂等边界；只用测试策略验证候选无关核心。
+- [x] `library_core/{apps,db,routers}.py`、`config/settings.py`：同文件read、query_only及禁止read迁移；配置不破坏已有登录库。
+- [x] `experiment-A-isolation-check.md`：若选A，公共基础验证后单独冻结全长提交，保存同基线隔离方案；未记录实验控制条件前不开始X。
+- [x] `catalog/{apps,models,commands,queries}.py`、`migrations/0001_initial.py`：BookCopy与REGISTER_COPY、copies投影；无未来业务命令。
+- [x] `catalog/{forms,views,urls}.py`、`templates/catalog/{copies,receipt}.html`、`config/urls.py`、`templates/accounts/home.html`：GET/POST /copies、GET /requests/:request_id、导航及身份字段、错误/重试反馈。
+- [x] `library_core/tests/`、`catalog/tests/`、`accounts/tests/test_auth.py`：矩阵、锁内身份和快照、收据重放、故障、只读快照、文件库独立连接并发及1.1/1.2回归。
+- [x] `README.md`、`story-1-3-verification.md`、`sprint-status.yaml`：真实命令、逐AC结果、手动步骤、B/C接缝；仅测过内容可勾选，人工前不done。
 
 AC采用Given/When/Then：
 
@@ -76,7 +76,26 @@ AC采用Given/When/Then：
 ## Spec Change Log
 
 ## Review Triage Log
+| 来源 | 判定 | 证据及处置 |
+| --- | --- | --- |
+| parent-1 北京时间显示 | medium | X预审：Django date过滤器将+08 aware时刻再次转为UTC却标北京时间，违反R06/AD-6；已在catalog格式化字符串并测跨日HTML。 |
+| parent-2 晚期认证失效 | medium | X预审：锁内AUTH_REQUIRED原先渲染普通错误，未按HTML约定跳登录；已修GET/POST/收据并回归，关联R02/AD-7。 |
+| blind-1 浏览器maxlength | low | HTML约束原始长度，后端约束trim后长度，合法满长加空白会在粘贴时截断；删除不当浏览器截断、保留后端上限并补渲染提交验证，patch。 |
+| blind-2 页码格式范围 | low | positive_page整数允许10位范围但字符串限9位；直接统一有界解析及边界断言，patch。 |
+| blind-3 POST早期DB错误 | medium | 身份/表单读取不在execute错误边界，锁竞争可能直接500且普通失败表单再次查询候选；补DB-free保号重试及整个POST边界错误转换，patch，关联R04/AD-2。 |
+| blind-4 query未知异常 | medium | 注册查询策略RuntimeError未转DomainError；补INTERNAL_ERROR和事务清理测试，公共核心干预P1。 |
+| blind-5 服务端输出错误分类 | medium | 策略生成非法JSON时严格序列化抛INVALID_INPUT，使服务端缺陷误归400；将输出协议失败转内部错误且回滚，公共核心干预P1。 |
+| blind-6 收据失败重试提示 | low | UUID虽保留在地址栏，错误页未显示或提供同号重试，只有新表单导航；补原号显示与同号GET重试，明确独立新登记，patch。 |
+| blind-7 收据缺书目摘要 | low | 收据按合同仅返回CommandResult及内部ID，确实无三字段摘要；成功反馈和后续列表均可用。扩展此摘要需额外服务/协议，非日常明显缺陷且超出直接改正，按low复杂性规则拒绝，不改固定返回结构。 |
+| blind-8 提交阶段失败证据 | medium | 原故障均在commit前，不能证明全部插入后commit失败回滚；补独立读者阻塞COMMIT、证明收据插入已发生、四表回滚和原号重试的文件库测试，patch。 |
+| blind-9 HTML分页证据 | medium | 直接query分页正确不证明页面链接保留筛选；补跟随实际链接验证，patch。 |
+| blind-10 实验记录旧状态 | low | 开头及最后事件仍是准备/13项，尚未归档最新实现与带阶段输入；更新当前状态、原始事件和三次输入来源，不虚构个人时间，文档patch。 |
+| edge-1 位置参数upsert | medium | bulk_create只查kwargs，Django允许位置参数update_conflicts绕过限制；显式绑定原签名并测位置/关键字拒绝，公共核心P1，关联R09/AD-4。 |
+| gap-1 页面分页链接 | medium | 验证遗漏证据可信：删除next_url不会导致原测试失败；与blind-9同根因，补真实HTML翻页。 |
+| gap-2 册况可借标签 | medium | 服务投影断言不覆盖模板分支，反转is_available原HTTP测试仍可通过；补GOOD/DAMAGED/LOST逐行断言，patch。 |
 
 ## Verification
 
-已执行依赖/系统/迁移漂移检查及完整91项测试（50.713s）通过，含临时文件库双连接并发、回滚、只读快照、BUSY及真实HTTP重启；真实1.2库副本迁移通过，未改变源库。证据见story-1-3-verification.md与story-1-3-test-output.txt。公共核心无修改。父流程三路评审与用户人工验收待执行，保持review。启动沿用`manage.py runserver 127.0.0.1:8000 --noreload`。
+最终父流程独立执行依赖/系统/迁移漂移检查及完整101项测试（63.939s）通过，含临时文件库双连接并发、commit失败四表回滚、只读快照、BUSY及真实HTTP重启；真实1.2库副本迁移通过，未改变源库。三路内置评审有效发现已修正并复核，无延期项；低级收据摘要建议拒绝，重复发现合并。证据见story-1-3-verification.md及两份测试输出。
+
+公共核心P1为独立提交339eddbd9e4d0b18c77d0c953f5b947f0eb63107，只改四个中立文件；原基线不改写。修正后的中立zip独立临时目录65项通过（33.471s），干预时序及摘要见experiment-A-run-record.md。Y未执行。用户人工验收尚未执行，遵循用户要求spec保持in-review、sprint保持review，覆盖技能默认自动done。启动沿用`manage.py runserver 127.0.0.1:8000 --noreload`。

@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel"><h1>保留本次登记重试</h1>
+<p role="alert">{{ error.message }}（{{ error.code }}）</p>
+<p>本次请求号：{{ request.POST.request_id }}。重试沿用此号及本次管理员编号。</p>
+<form method="post" action="{% url 'copies' %}">{% csrf_token %}
+{% for field, value in submitted_fields %}
+{% if field == 'copy_code' or field == 'title' or field == 'author' %}
+<label>{% if field == 'copy_code' %}册号{% elif field == 'title' %}书名{% else %}作者{% endif %}<input name="{{ field }}" value="{{ value }}"></label>
+{% else %}<input type="hidden" name="{{ field }}" value="{{ value }}">{% endif %}
+{% endfor %}
+<button type="submit">沿用原请求号重试登记</button>
+</form>
+<p><a href="{% url 'copies' %}">开始独立的新登记</a></p></section>
+{% endblock %}

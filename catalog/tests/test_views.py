@@ -39,9 +39,8 @@ class CatalogViewTests(TransactionTestCase):
     def test_rendered_form_csrf_identity_hidden_fields_and_navigation(self):
         response = self.client.get('/copies')
         self.assertContains(response, '请选择实际管理员')
-        self.assertContains(response, 'maxlength="64"')
-        self.assertContains(response, 'maxlength="200"')
-        self.assertContains(response, 'maxlength="100"')
+        self.assertContains(response, '去除首尾空白后最多64字符')
+        self.assertNotContains(response, 'name="author" maxlength=')
         form = self.form()
         self.assertEqual(form['attrs'], {'method': 'post', 'action': '/copies'})
         self.assertEqual(str(UUID(form['hidden']['request_id'])), form['hidden']['request_id'])
@@ -177,3 +176,122 @@ class CatalogViewTests(TransactionTestCase):
             self.assertEqual(self.client.get(url).status_code, 400)
         for url in ['/students', '/loans', '/admin/', '/registrations/preview']:
             self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_padded_full_length_form_submits_without_browser_truncation(self):
+        form = self.form()
+        response = self.client.get('/copies')
+        from html.parser import HTMLParser
+        class Inputs(HTMLParser):
+            def handle_starttag(parser, tag, attrs):
+                attrs = dict(attrs)
+                if tag == 'input' and attrs.get('name') in ('copy_code', 'title', 'author'):
+                    self.assertNotIn('maxlength', attrs)
+        Inputs().feed(response.content.decode())
+        values = self.values(form)
+        values.update(copy_code=' ' + '0' * 64 + ' ', title=' ' + '书' * 200 + ' ', author=' ' + '人' * 100 + ' ')
+        self.assertEqual(self.client.post('/copies', values).status_code, 303)
+        copy = BookCopy.objects.get()
+        self.assertEqual((len(copy.copy_code), len(copy.title), len(copy.author)), (64, 200, 100))
+
+    def test_preexecute_database_faults_use_db_free_retry_form(self):
+        import sqlite3
+        from django.db import OperationalError, DatabaseError
+        from django.db.models.query import QuerySet
+        values = self.values()
+        cause = sqlite3.OperationalError('secret SQL locked')
+        cause.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        busy = OperationalError('secret SQL locked')
+        busy.__cause__ = cause
+        for error, status, code in [(busy, 503, 'BUSY'), (DatabaseError('secret SQL fault'), 500, 'INTERNAL_ERROR')]:
+            with patch('catalog.views.build_operator_context', side_effect=error), patch.object(QuerySet, '__iter__', side_effect=AssertionError('retry must not query choices')), patch('catalog.views.execute') as execute:
+                response = self.client.post('/copies', values)
+            self.assertContains(response, code, status_code=status)
+            self.assertContains(response, values['request_id'], status_code=status)
+            self.assertContains(response, 'value=" 007 "', status_code=status)
+            self.assertNotContains(response, 'secret SQL', status_code=status)
+            execute.assert_not_called()
+        # A field clean failure can also occur after identity prechecks.
+        with patch('catalog.forms.CopyForm.is_valid', side_effect=busy), patch('catalog.views.execute') as execute:
+            self.assertEqual(self.client.post('/copies', values).status_code, 503)
+            execute.assert_not_called()
+        self.assertFalse(BookCopy.objects.exists())
+        self.assertFalse(Operation.objects.exists())
+
+    def test_receipt_notfound_and_transient_failure_keep_same_get_retry(self):
+        from library_core.serialization import request_uuid
+        values = self.values()
+        path = '/requests/' + request_uuid(values['request_id'])
+        response = self.client.get(path)
+        self.assertContains(response, values['request_id'], status_code=404)
+        self.assertContains(response, 'href="' + path + '"', status_code=404)
+        self.assertContains(response, '开始独立的新登记', status_code=404)
+        self.client.post('/copies', values)
+        with patch('catalog.views.query', side_effect=DomainError('INTERNAL_ERROR', '查询未完成', status=500)):
+            response = self.client.get(path)
+            self.assertContains(response, 'href="' + path + '"', status_code=500)
+        self.assertContains(self.client.get(path), '实体册登记成功')
+
+    def test_exclusive_lock_before_context_returns_original_form_without_execute(self):
+        import sqlite3
+        from django.db import connections
+        from accounts.operator_context import build_operator_context
+        values = self.values()
+        holder = sqlite3.connect(connections['default'].settings_dict['NAME'], timeout=0)
+        def lock_then_context(*args, **kwargs):
+            holder.execute('BEGIN EXCLUSIVE')
+            return build_operator_context(*args, **kwargs)
+        try:
+            with patch('catalog.views.build_operator_context', side_effect=lock_then_context), patch('catalog.views.execute') as execute:
+                response = self.client.post('/copies', values)
+            self.assertContains(response, 'BUSY', status_code=503)
+            self.assertContains(response, values['request_id'], status_code=503)
+            self.assertContains(response, 'value=" 007 "', status_code=503)
+            execute.assert_not_called()
+        finally:
+            holder.rollback()
+            holder.close()
+        self.assertFalse(BookCopy.objects.exists())
+
+    def test_rendered_pagination_preserves_filters_sizes_order_and_labels(self):
+        from html.parser import HTMLParser
+        from urllib.parse import parse_qs, urlparse
+        created = [BookCopy.objects.create(copy_code='007', title='故事' + str(index), author='作者', condition=condition)
+                   for index, condition in enumerate(['GOOD'])]
+        # Exact copy_code filter limits the page to one record; use the shared
+        # empty exact filter with a real title filter for multiple pages.
+        created += [BookCopy.objects.create(copy_code=str(index), title='故事' + str(index), author='作者', condition=condition)
+                    for index, condition in [(1, 'DAMAGED'), (2, 'LOST')]]
+        class Links(HTMLParser):
+            links = None
+            def __init__(parser):
+                super().__init__(); parser.links = []
+            def handle_starttag(parser, tag, attrs):
+                if tag == 'a':
+                    parser.links.append(dict(attrs).get('href'))
+        url = '/copies?copy_code=&title=故事&page_size=1'
+        pages = []
+        for expected in reversed(created):
+            response = self.client.get(url)
+            pages.append((url, response))
+            self.assertEqual(response.context['listing']['items'][0]['copy_id'], expected.pk)
+            parser = Links(); parser.feed(response.content.decode())
+            next_url = response.context['next_url']
+            if next_url:
+                self.assertIn(next_url, parser.links)
+                filters = parse_qs(urlparse(next_url).query, keep_blank_values=True)
+                self.assertEqual((filters['copy_code'], filters['title'], filters['page_size']), ([''], ['故事'], ['1']))
+                url = '/copies' + next_url
+        self.assertIsNone(pages[0][1].context['previous_url'])
+        self.assertIsNone(pages[-1][1].context['next_url'])
+        previous = '/copies' + pages[-1][1].context['previous_url']
+        parser = Links(); parser.feed(pages[-1][1].content.decode())
+        self.assertIn(pages[-1][1].context['previous_url'], parser.links)
+        self.assertEqual(self.client.get(previous).context['listing']['items'][0]['copy_id'], created[1].pk)
+        for (_, response), condition, label, condition_label in zip(pages, ['LOST', 'DAMAGED', 'GOOD'], ['遗失，不可借', '破损，不可借', '可借'], ['遗失', '破损', '完好']):
+            self.assertContains(response, '<td>' + label + '</td>')
+            self.assertContains(response, '<td>' + condition_label + '</td>')
+            self.assertEqual(response.context['listing']['items'][0]['condition'], condition)
+        exact = self.client.get('/copies?copy_code=007&title=故事&page_size=1')
+        self.assertEqual(exact.context['listing']['total'], 1)
+        self.assertIsNone(exact.context['next_url'])
+        self.assertIsNone(exact.context['previous_url'])

@@ -191,3 +191,15 @@ class CatalogServicesTests(TransactionTestCase):
             self.assertEqual(item['unavailable_reasons'], expected)
             self.assertEqual(item['current_loan_id'], 42)
             self.assertFalse(item['is_available'])
+
+    def test_page_numeric_string_and_integer_range_boundaries_match(self):
+        from catalog.validation import positive_page
+        for value in (1, 999999999, 1000000000, 2147483647):
+            self.assertEqual(positive_page(value, 'page'), positive_page(str(value), 'page'))
+        for value in (0, 2147483648):
+            for representation in (value, str(value)):
+                with self.assertRaises(DomainError):
+                    positive_page(representation, 'page')
+        for value in ('２', '1.0', '9' * 5000):
+            with self.assertRaises(DomainError):
+                positive_page(value, 'page')

@@ -29,7 +29,7 @@ def registration(payload):
 
 
 def positive_page(value, field):
-    if type(value) is str and value.isascii() and value.isdecimal() and len(value) <= 9:
+    if type(value) is str and value.isascii() and value.isdecimal() and len(value) <= 10:
         value = int(value)
     if type(value) is not int or not 0 < value <= 2147483647:
         raise invalid('页码和每页条数必须是正整数。', field=field)

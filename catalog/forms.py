@@ -11,9 +11,9 @@ from .validation import registration
 class CopyForm(OperatorSelectionForm):
     # Keep submitted strings intact for the request digest. Domain validation
     # trims a separate copy, shared with direct service callers.
-    copy_code = forms.CharField(label='册号', strip=False, required=False, widget=forms.TextInput(attrs={'maxlength': 64}))
-    title = forms.CharField(label='书名', strip=False, required=False, widget=forms.TextInput(attrs={'maxlength': 200}))
-    author = forms.CharField(label='作者', strip=False, required=False, widget=forms.TextInput(attrs={'maxlength': 100}))
+    copy_code = forms.CharField(label='册号', strip=False, required=False, help_text='去除首尾空白后最多64字符。')
+    title = forms.CharField(label='书名', strip=False, required=False, help_text='去除首尾空白后最多200字符。')
+    author = forms.CharField(label='作者', strip=False, required=False, help_text='去除首尾空白后最多100字符。')
     request_id = forms.CharField(widget=forms.HiddenInput, strip=False)
     expected_versions = forms.CharField(widget=forms.HiddenInput, initial='{}')
 

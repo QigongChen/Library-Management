@@ -1,6 +1,6 @@
 # Story 1.3 实体册登记与查询验证
 
-2026-12-11。公共基线：`f4906e3fd254cb6996d46130a8d8fa1c236ee093`。X在公共冻结与中立快照导出后实施；没有修改library_core，没有实施Y。当前进入review，等待父流程三路评审及用户人工验收，不标done。实验控制及局限另见experiment-A-run-record.md。
+2026-12-11。公共基线：`f4906e3fd254cb6996d46130a8d8fa1c236ee093`。X在公共冻结与中立快照导出后实施；首次实现未改library_core，评审后作公共修正P1（见末节），没有实施Y。三路内置评审、修正及父流程全量复核已完成；当前review，等待用户人工验收，不标done。实验控制及局限另见experiment-A-run-record.md。
 
 ## 实际执行
 
@@ -11,10 +11,10 @@
 | `.venv\Scripts\python.exe -m pip check` | No broken requirements found |
 | `.venv\Scripts\python.exe manage.py check` | 0 issues |
 | `.venv\Scripts\python.exe manage.py makemigrations --check --dry-run` | No changes detected |
-| `.venv\Scripts\python.exe manage.py test accounts library_core catalog --verbosity 2` | 最终91项通过，50.713s；accounts43+library_core19+catalog29 |
+| `.venv\Scripts\python.exe manage.py test accounts library_core catalog --verbosity 2` | 父流程最终101项通过，63.939s；accounts43+library_core22+catalog36 |
 | 临时空文件库迁移、新进程HTTP登记→停服→重启→查询/收据/原号重发 | 通过，真实服务进程与cookie；仅模拟数据 |
 | 真实1.2库只读backup至临时副本后全迁移 | 通过，账号/候选/session逐行不变，业务表为空；源文件SHA256不变，未打印密码或session内容 |
-| `git diff f4906e3fd254cb6996d46130a8d8fa1c236ee093 -- library_core` | 空，无公共核心干预 |
+| 首次实现时 `git diff f4906e3fd254cb6996d46130a8d8fa1c236ee093 -- library_core` | 当时为空；评审批准的后续公共干预见末节 |
 
 完整测试输出及实际UUID、两响应、输入、时钟、四表计数保存在 [story-1-3-test-output.txt](story-1-3-test-output.txt)。生成迁移时本机black启动WinError5，迁移成功，后续漂移检查通过；无新依赖。
 
@@ -45,4 +45,14 @@
 
 页面只调用公共execute/query；catalog在应用启动时注册REGISTER_COPY和copies。册字段验证集中catalog.validation供表单/直接服务共用；共享JSON/UUID/版本解析仍在冻结核心。多态COPY资源ID由创建策略验证，不声称具备实体外键。
 
-未实现Loan，因此生产current_loan_id=null。纯project_copy测试覆盖ON_LOAN及原因顺序，只证明投影形状；E2须接入真实ACTIVE映射并复验。不提供重登、学生、借还、撤销、历史或统计入口/表。其他机器、离线能力、课程审批、三路内置评审及人工验收不由本自动结果代替。
+未实现Loan，因此生产current_loan_id=null。纯project_copy测试覆盖ON_LOAN及原因顺序，只证明投影形状；E2须接入真实ACTIVE映射并复验。不提供重登、学生、借还、撤销、历史或统计入口/表。其他机器、离线能力、课程审批及人工验收不由本自动结果代替。并发测试是两条独立服务连接，其303/409为服务结果的HTTP映射；没有冒充已完成双浏览器并发实测或录像。另列真实HTTP重启测试，两类证据分别保留。
+
+## 评审修正及公共基线干预
+
+公共修改精确文件为 `library_core/commands.py`、`library_core/queries.py`、`library_core/models.py`、`library_core/tests/test_core.py`。修复服务输出/存储JSON错误误报客户端400、意外查询异常未归INTERNAL_ERROR、位置参数bulk_create upsert可绕过追加保护。保持实际输入400和领域错误；服务输出故障在事务清理后返回通用500，写事务回滚。独立公共补丁提交为 `339eddbd9e4d0b18c77d0c953f5b947f0eb63107`，保留原冻结点与原zip；另一组中立导出及干预时序见实验记录。
+
+catalog修复：取消浏览器maxlength硬截断，后台仍按trim后64/200/100验证；十位ASCII页码与等值整数采用相同范围；POST上下文/表单/渲染DB失败均有不查询候选的重试页面，保留原请求号/字段，已证明SQLite BUSY/LOCKED才503，其余通用500。收据404/临时失败保留有效UUID及同号GET重试链接。新增分页真实链接、顺序、边界及三种册况的HTML断言。
+
+实现代理先运行修改所覆盖模块：`manage.py test catalog.tests.test_views catalog.tests.test_services catalog.tests.test_concurrency library_core.tests.test_core --verbosity 2`，56项通过（29.501s）。父流程随后独立全量101项通过（63.939s），依赖、系统及迁移漂移检查均通过。完整输出与观测证据分别保存于 [story-1-3-review-fix-output.txt](story-1-3-review-fix-output.txt) 和 [story-1-3-test-output.txt](story-1-3-test-output.txt)。独立读快照阻塞真实COMMIT时，已观察收据插入后四表各1，约5.351秒后BUSY并完整回滚四表各0，释放读快照后原UUID重试成功。另有执行前独立EXCLUSIVE锁测试验证503、字段/请求号保留且没有业务写入。
+
+三路评审及两项父预审共15条逐项归档在规格Review Triage Log；有效发现已修正并验证，一条分页发现为重复，一条低级收据摘要建议经核实拒绝，无延期项。首次完整评审需修正，按实验预定口径为0/1；最终测试通过不改写首次结果。仅此故事进入review，1.4及其他故事保持backlog。
