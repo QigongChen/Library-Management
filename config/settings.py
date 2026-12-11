@@ -2,6 +2,7 @@
 import os
 import secrets
 import sqlite3
+import tempfile
 from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 
@@ -25,6 +26,7 @@ INSTALLED_APPS = [
     'django.contrib.auth', 'django.contrib.contenttypes',
     'django.contrib.sessions', 'django.contrib.messages',
     'django.contrib.staticfiles', 'accounts.apps.AccountsConfig',
+    'library_core.apps.LibraryCoreConfig',
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -52,7 +54,16 @@ DATABASES = {'default': {
     'NAME': Path(os.environ.get('LIBRARY_DATABASE_PATH', LOCAL_DIR / 'db.sqlite3')).resolve(),
     'OPTIONS': {'timeout': 5, 'transaction_mode': 'IMMEDIATE'},
     'ATOMIC_REQUESTS': False,
+    'TEST': {'NAME': Path(tempfile.gettempdir()) / f'library-tests-{os.getpid()}.sqlite3'},
 }}
+DATABASES['read'] = {
+    'ENGINE': 'django.db.backends.sqlite3',
+    'NAME': DATABASES['default']['NAME'],
+    'OPTIONS': {'timeout': 5, 'transaction_mode': 'DEFERRED'},
+    'ATOMIC_REQUESTS': False,
+    'TEST': {'MIRROR': 'default'},
+}
+DATABASE_ROUTERS = ['library_core.routers.MigrationRouter']
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},

@@ -38,12 +38,11 @@ class FormParser(HTMLParser):
             self.current = None
 
 
-class AuthenticationTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        cls.account = get_user_model().objects.create_user('shared', password=PASSWORD)
-
+class AuthenticationTests(TransactionTestCase):
+    # File databases really close on response.close(); do not hold a TestCase
+    # outer transaction across the static FileResponse's request_finished.
     def setUp(self):
+        self.account = get_user_model().objects.create_user('shared', password=PASSWORD)
         self.client = Client(enforce_csrf_checks=True)
 
     def token(self):

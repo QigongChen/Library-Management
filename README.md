@@ -1,6 +1,6 @@
 # 班级图书角
 
-当前实现 Story 1.1 登录/退出，以及 Story 1.2 的实际管理员候选初始化、复用选择字段、身份上下文和不可变快照。首页只展示登录状态；每次业务提交的表单将在后续故事接入。书目、学生、借还、撤销及统计尚未实现。无 Django 管理后台或候选管理页面。
+当前实现 Story 1.1 登录/退出、Story 1.2 管理员候选及身份快照，以及候选无关的公共审计、事务、幂等收据和只读查询核心。首页只展示登录状态；书目、学生、借还、撤销及统计尚未实现。无 Django 管理后台或候选管理页面。
 
 ## Windows 冷启动
 
@@ -25,7 +25,7 @@
 首次加载设置会在忽略的 `.local/secret_key` 保存随机配置密钥，SQLite 绝对路径为仓库下 `.local/db.sqlite3`。保留这两个文件才能保留账号及未过期会话；密钥更换会使现有会话失效。不要把它们提交版本库。此启动方式供本机 HTTP 演示；跨主机 HTTPS 部署不在本故事范围。
 
 ```powershell
-.venv\Scripts\python.exe manage.py test accounts --verbosity 2
+.venv\Scripts\python.exe manage.py test accounts library_core --verbosity 2
 ```
 
 测试包括真实 CSRF、外站 next、错误/空凭据、过期会话、退出 cookie 重放及初始化幂等。一般测试使用独立测试库；重启测试另建临时文件库，启动并真正停止三个服务进程，通过 HTTP 验证两次重启。`LIBRARY_DATABASE_PATH` 仅供该隔离测试覆盖文件路径；正常演示不要设置。测试不会创建演示账号。测试临时账号和密码只在隔离库中使用。
@@ -63,7 +63,7 @@ A/C 的业务表单可继承 `accounts.forms.OperatorSelectionForm`，在带 `{%
 
 B 在1.3实现 `execute(command_name, payload, context)`，A/C 将 `OperatorContext` 作为第三参数直接传入，其中包含account、operator_id、request_id及expected_versions。B的execute先鉴权，进入default IMMEDIATE短事务、获得写锁后取一次 `accounts.clock.server_now()`，用该时刻调用 `snapshot_identity(context, server_time=instant)`，再与业务变更、Operation和成功收据同事务提交。快照函数在default重新查询有效账号和候选，返回冻结的 `account_id/operator_id/operator_name/operator_student_no/occurred_at` 值；不得传入浏览器提供的时间或把模型作为历史快照。`beijing_time(instant)` 固定UTC+08:00展示，存储时间为UTC aware。请求边界的预检查不能代替锁内复查。
 
-本故事仅以测试替身证明统一execute签名及快照，没有生产execute/query、Operation、收据或演示提交路由。首次真实业务写入和审计持久化由1.3集成并重新验证。
+以上是1.2的身份接缝背景。当前公共准备已提供 `library_core.commands.execute`、`library_core.queries.query` 与三张审计表，生产命令注册表为空，无业务提交路由。中立运行说明及实际策略接缝见 [公共核心说明](library_core/README.md)。产品策略及页面在公共基础冻结后另行集成验证。
 
 实际验证与验收边界见 [Story 1.1 验证记录](_bmad-output/implementation-artifacts/story-1-1-verification.md)。人工验收前故事不标 done。
 
@@ -78,4 +78,4 @@ Story 1.2 的逐AC结果和人工验收步骤见 [Story 1.2 验证记录](_bmad-
 - 锁竞争或路径权限错误：停止重复服务、检查目录可写后重试。首次生成密钥时串行启动；不要同时在新目录启动多个进程。
 - 停服备份：确认服务已停止后复制 `.local` 到安全目录。恢复前先保留当前副本，再恢复原库及原密钥；不要只换密钥或直接SQL修补。
 
-Story 1.1 的19项回归保留。当前accounts共43项自动测试通过，Story 1.2内置评审完成、等待人工验收。其他两台开发机、评审机和离线安装尚未实测。
+Story 1.1 的19项回归保留；accounts共43项，公共核心新增19项测试，合计62项通过。证据见 [公共核心验证记录](_bmad-output/implementation-artifacts/library-core-verification.md)。其他两台开发机、评审机和离线安装尚未实测。
