@@ -2,7 +2,7 @@
 title: 'Story 1.2 每次业务提交时声明实际管理员'
 type: 'feature'
 created: '2026-12-11'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'f9ac980c7c4d7047b9ef09e2b928971dd132c0bf'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -82,3 +82,5 @@ Given 1～2名候选，When初始化和重试，Then无重复/密码变化，非
 待实施后执行：`.venv\Scripts\python.exe -m pip check`、`manage.py check`、`manage.py makemigrations --check --dry-run`、`manage.py test accounts --verbosity 2`，以及临时文件库空库迁移/重复初始化。报告逐AC结果并完成三路内置评审。
 
 人工检查显式初始化及重试、非法配置拒绝、隔离双窗口/快照测试输出；当前无业务提交页面，实际业务表单联调留到1.3。B接管模型迁移、快照与服务层锁内复查；A/C复用字段和上下文，不写全局身份。
+
+后续人工验收：用户明确确认Story 1.2人工验收通过，规格及迭代表转done；本轮仅更新记录，1.3尚未开始。
