@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel"><h1>保留本次登记重试</h1>
+<p role="alert">{{ error.message }}（{{ error.code }}）</p>
+<p>本次请求号：{{ request.POST.request_id }}。重试沿用原号、原管理员及原始内容。</p>
+<dl>{% for field, value in submitted_fields %}{% if field == 'class_name' or field == 'student_no' or field == 'name' %}<dt>{% if field == 'class_name' %}班级{% elif field == 'student_no' %}学号{% else %}姓名{% endif %}</dt><dd>{{ value }}</dd>{% endif %}{% endfor %}</dl>
+<form method="post" action="{% url 'students' %}">{% csrf_token %}
+{% for field, value in submitted_fields %}<input type="hidden" name="{{ field }}" value="{{ value }}">{% endfor %}
+<button type="submit">沿用原请求号重试登记</button>
+</form>
+{% if attempted_id %}<p><a href="{% url 'request-receipt' attempted_id %}">查询本次是否已成功</a>；未查到仍沿用原号重试。</p>{% endif %}
+<p>如需修改内容，请<a href="{% url 'students' %}">开始独立的新登记</a>。</p></section>
+{% endblock %}

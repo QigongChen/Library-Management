@@ -1,0 +1,5 @@
+Parent provenance check: PASS
+Original Y source: 64/64 file SHA256 values unchanged.
+Original archive SHA256: 484fc5358e718570c66f3ce4f5be7946156fc5f3ebf3a88e1c4b840837dd81bb
+Main library_core and requirements.txt: unchanged from baseline 0fc2d131151c67eb4044a79aafcd8248318c9ff9.
+This is a one-time integration provenance check, not a regression dependency on the external Y directory.

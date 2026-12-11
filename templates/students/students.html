@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}学生登记与查询 · 班级图书角{% endblock %}
+{% block content %}
+<h1>学生登记与查询</h1>
+<p><a href="{% url 'home' %}">返回首页</a></p>
+<section class="panel">
+  <h2>登记一名学生</h2>
+  <p>班级与学号共同区分学生，保留前导零；同名学生可登记不同学号。</p>
+  {% if error %}<p role="alert">{{ error.message }}（{{ error.code }}）</p>{% endif %}
+  {{ form.non_field_errors }}
+  <form method="post" action="{% url 'students' %}">
+    {% csrf_token %}
+    {{ form.request_id }}{{ form.expected_versions }}
+    {{ form.request_id.errors }}{{ form.expected_versions.errors }}
+    {{ form.class_name.as_field_group }}
+    {{ form.student_no.as_field_group }}
+    {{ form.name.as_field_group }}
+    {% include 'accounts/_operator_field.html' %}
+    <button type="submit">登记学生</button>
+  </form>
+  {% if form.is_bound %}
+    <p>本次请求号：{{ form.request_id.value|default:'缺失' }}。重试或刷新提交时沿用此号。</p>
+    {% if form.cleaned_data.request_id %}<p><a href="{% url 'request-receipt' form.cleaned_data.request_id %}">查询本次是否已成功</a>；未查到仍用原请求号重试。</p>{% endif %}
+  {% endif %}
+  <p><a href="{% url 'students' %}">开始独立的新登记</a></p>
+</section>
+{% if listing %}
+<section class="panel"><h2>查询学生</h2>
+<form method="get" action="{% url 'students' %}">
+<label for="filter-class">班级（精确）</label><input id="filter-class" name="class_name" value="{{ filters.class_name }}">
+<label for="filter-number">学号（精确）</label><input id="filter-number" name="student_no" value="{{ filters.student_no }}">
+<label for="filter-name">姓名包含</label><input id="filter-name" name="name" value="{{ filters.name }}">
+<button type="submit">查询</button></form>
+<p>共 {{ listing.total }} 人 · 第 {{ listing.page }} 页 · 截至 {{ display_time }}（北京时间）</p>
+<p>借阅功能将在后续提供。</p>
+<div class="table-scroll"><table><thead><tr><th>班级</th><th>学号</th><th>姓名</th><th>当前在借</th><th>当前逾期</th></tr></thead>
+<tbody>{% for student in listing.items %}<tr><td>{{ student.class_name }}</td><td>{{ student.student_no }}</td><td>{{ student.name }}</td><td>{{ student.active_loan_count }}</td><td>{% if student.has_overdue %}有逾期{% else %}无逾期{% endif %}</td></tr>{% empty %}<tr><td colspan="5">没有符合条件的有效学生。</td></tr>{% endfor %}</tbody></table></div>
+<nav aria-label="学生分页">{% if previous_url %}<a href="{{ previous_url }}">上一页</a>{% endif %}{% if next_url %}<a href="{{ next_url }}">下一页</a>{% endif %}</nav>
+</section>{% endif %}
+{% endblock %}

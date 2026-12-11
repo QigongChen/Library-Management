@@ -4,6 +4,7 @@
   <p role="alert">{{ error.message }}（{{ error.code }}）</p>
   <p>如果正在确认登记结果，请保留原请求号；未查到收据仍应沿用原号重试。</p>
   {% if attempted_id %}<p>本次请求号：{{ attempted_id }}</p><p><a href="{% url 'request-receipt' attempted_id %}">沿用原请求号重新查询收据</a></p>{% endif %}
+  <p><a href="{% url 'students' %}">开始独立的新登记或查询学生</a></p>
   <p><a href="{% url 'copies' %}">开始独立的新登记或查询实体册</a></p>
 </section>
 {% endblock %}

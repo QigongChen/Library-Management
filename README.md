@@ -1,6 +1,6 @@
 # 班级图书角
 
-当前实现 Story 1.1 登录/退出、Story 1.2 管理员身份声明及 Story 1.3 实体册登记与查询，接入公共审计、幂等收据和只读快照。学生、借还、撤销及统计尚未实现。无 Django 管理后台或候选管理页面。
+当前实现 Story 1.1 登录/退出、Story 1.2 管理员身份声明、Story 1.3 实体册登记与查询及 Story 1.4 学生登记与查询，接入公共审计、幂等收据和只读快照。借还、撤销及统计尚未实现。无 Django 管理后台或候选管理页面。
 
 ## Windows 冷启动
 
@@ -25,7 +25,7 @@
 首次加载设置会在忽略的 `.local/secret_key` 保存随机配置密钥，SQLite 绝对路径为仓库下 `.local/db.sqlite3`。保留这两个文件才能保留账号及未过期会话；密钥更换会使现有会话失效。不要把它们提交版本库。此启动方式供本机 HTTP 演示；跨主机 HTTPS 部署不在本故事范围。
 
 ```powershell
-.venv\Scripts\python.exe manage.py test accounts library_core catalog --verbosity 2
+.venv\Scripts\python.exe manage.py test accounts library_core catalog students --verbosity 2
 ```
 
 测试包括真实 CSRF、外站 next、错误/空凭据、过期会话、退出 cookie 重放及初始化幂等。一般测试使用独立测试库；重启测试另建临时文件库，启动并真正停止三个服务进程，通过 HTTP 验证两次重启。`LIBRARY_DATABASE_PATH` 仅供该隔离测试覆盖文件路径；正常演示不要设置。测试不会创建演示账号。测试临时账号和密码只在隔离库中使用。
@@ -63,7 +63,7 @@ A/C 的业务表单可继承 `accounts.forms.OperatorSelectionForm`，在带 `{%
 
 B 在1.3实现 `execute(command_name, payload, context)`，A/C 将 `OperatorContext` 作为第三参数直接传入，其中包含account、operator_id、request_id及expected_versions。B的execute先鉴权，进入default IMMEDIATE短事务、获得写锁后取一次 `accounts.clock.server_now()`，用该时刻调用 `snapshot_identity(context, server_time=instant)`，再与业务变更、Operation和成功收据同事务提交。快照函数在default重新查询有效账号和候选，返回冻结的 `account_id/operator_id/operator_name/operator_student_no/occurred_at` 值；不得传入浏览器提供的时间或把模型作为历史快照。`beijing_time(instant)` 固定UTC+08:00展示，存储时间为UTC aware。请求边界的预检查不能代替锁内复查。
 
-以上是1.2的身份接缝背景。公共核心已提供 `library_core.commands.execute`、`library_core.queries.query` 与三张审计表，中立运行说明见 [公共核心说明](library_core/README.md)。公共提交冻结后，catalog注册唯一产品命令REGISTER_COPY及copies查询，页面只调用上述服务。
+以上是1.2的身份接缝背景。公共核心已提供 `library_core.commands.execute`、`library_core.queries.query` 与三张审计表，中立运行说明见 [公共核心说明](library_core/README.md)。公共提交冻结后，catalog注册REGISTER_COPY及copies查询，students注册REGISTER_STUDENT及students查询，页面只调用上述服务。
 
 实际验证与验收边界见 [Story 1.1 验证记录](_bmad-output/implementation-artifacts/story-1-1-verification.md)。人工验收前故事不标 done。
 
@@ -89,3 +89,18 @@ Story 1.1 的19项回归保留；最终101项测试通过（63.939秒），其�
 失败页面保留原输入与请求号，不显示业务列表。刷新失败的POST或重试沿用原请求号；“查询本次是否已成功”只查当前账号收据，404仍需原号重试。只有开始独立的新登记时点击相应链接；不要为了重试另开新登记。缺失或格式错误的请求号需保留原始表单查明，页面不会悄悄替换请求号。
 
 给B/C的接缝：catalog.commands.RegisterCopy在default锁内检查全历史册号；catalog.queries.project_copy统一投影册况与可借原因。当前没有Loan，生产current_loan_id始终null；E2须将真实ACTIVE借阅接入统一投影并复验，不可把纯投影测试当作借阅已实现。业务页面不得直接写ORM、另造审计/收据或查询session事务。
+
+
+## 学生登记与查询（Story 1.4）
+
+Story 1.4 已接入主项目，状态保持 review，等待本项目人工验收。Y 原始交付保存在 [原始证据](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-delivery.md)，集成修正及本轮实测单独见 [Story 1.4 验证记录](_bmad-output/implementation-artifacts/story-1-4-verification.md)。Y 原报告的81项不代表本轮测试，也不能与X的101项相加。
+
+先停止服务并备份 `.local`，执行 `.venv\Scripts\python.exe manage.py migrate --database default`，再按原命令启动。自动验证只使用临时空库和含原图书/身份/审计/收据的基线副本，未升级演示库。保留Y原 `students/0001_initial`，新增0002修正字段与有效标志，不导入Y数据库。
+
+登录后从首页进入“登记与查询学生”（`/students`）。班级、学号、姓名去首尾空白后上限64/32/100，保留前导零。班级与学号联合全历史唯一，同名异号或跨班同号可登记。每次显式声明管理员，成功303跳转已有统一收据。班级和学号精确匹配，姓名按字面子串匹配，条件取AND；仅列有效学生，按id降序，默认20条、最多100条，超末页为空。页面显示北京时间。
+
+失败时保留输入和原请求号，沿用同号重试；已成功同号同内容返回原收据，改变内容或身份返回冲突。不要以新请求号替代不确定的重试。
+
+后续E2接入 `students.policies.loan_projection_source(student_ids, today)`：在已有read快照内批量提供含student_id/status/due_on日期的借阅事实。统一投影仅计算ACTIVE笔数，due_on早于北京时间today才逾期。现无Loan，返回0/false；带活动/结束状态和跨日的测试夹具用于验证投影，不表示已完成借还功能。
+
+最新集成验证：独立评审修正后，父流程137项测试全部通过（106.676秒），依赖、配置和迁移检查通过。失败页支持保留原内容的同号重试及收据查询；学生与图书入口均保留。当前Story1.4仍为review，等待主项目人工验收，E2未开发。

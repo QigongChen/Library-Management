@@ -15,7 +15,7 @@ development_status:
   1-1-使用共用账号安全登录与退出: done
   1-2-每次业务提交时声明实际管理员: done
   1-3-登记并查询实体册: done
-  1-4-登记并查询学生: backlog
+  1-4-登记并查询学生: review
   epic-1-retrospective: optional
 
   epic-2: backlog
@@ -40,3 +40,5 @@ development_status:
 last_updated: 2026-12-11
 project_key: NOKEY
 story_location: _bmad-output/implementation-artifacts
+
+# Story1.4：独立评审修正后，父流程137项自动测试通过；原Y证据已保存，等待主项目人工验收，保持review，E1仍in-progress。

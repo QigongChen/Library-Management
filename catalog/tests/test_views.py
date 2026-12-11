@@ -174,7 +174,7 @@ class CatalogViewTests(TransactionTestCase):
         self.assertNotContains(response, '<script>bad</script>')
         for url in ['/copies?unknown=x', '/copies?title=x&title=y', '/copies?page=0']:
             self.assertEqual(self.client.get(url).status_code, 400)
-        for url in ['/students', '/loans', '/admin/', '/registrations/preview']:
+        for url in ['/loans', '/admin/', '/registrations/preview']:
             self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_padded_full_length_form_submits_without_browser_truncation(self):

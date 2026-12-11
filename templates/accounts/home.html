@@ -4,6 +4,7 @@
   <h1>已登录</h1>
   <p>当前共用账号：<strong>{{ request.user.username }}</strong></p>
   <p><a href="{% url 'copies' %}">登记与查询实体册</a></p>
+  <p><a href="{% url 'students' %}">登记与查询学生</a></p>
   <form method="post" action="{% url 'logout' %}">
     {% csrf_token %}
     <button type="submit">退出登录</button>

@@ -17,3 +17,6 @@ select { padding: .7rem; max-width: 100%; font: inherit; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .7rem; border-bottom: 1px solid #cad9d1; overflow-wrap: anywhere; }
 nav a { display: inline-block; margin: 1rem 1rem 0 0; }
+
+/* Student filters share the accessible panel and table styles. */
+nav[aria-label="学生分页"] { margin-top: .5rem; }

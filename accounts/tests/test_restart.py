@@ -90,6 +90,8 @@ class RestartPersistenceTests(TestCase):
             process = start()
             try:
                 self.assertIn('当前共用账号', get('/')[1])
+                self.assertIn('实体册登记与查询', get('/copies')[1])
+                self.assertIn('学生登记与查询', get('/students')[1])
                 post('/logout', {})
             finally:
                 stop(process)
@@ -100,5 +102,7 @@ class RestartPersistenceTests(TestCase):
                 url, body = get('/')
                 self.assertIn('/login?next=/', url)
                 self.assertNotIn('当前共用账号', body)
+                for path in ('/copies', '/students'):
+                    self.assertIn('/login?next=' + path, get(path)[0])
             finally:
                 stop(process)

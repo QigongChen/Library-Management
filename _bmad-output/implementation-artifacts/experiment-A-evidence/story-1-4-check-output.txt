@@ -1,0 +1,12 @@
+2026-12-11 主项目集成自动验证
+.venv/Scripts/python.exe -X utf8 -m pip check
+No broken requirements found.
+.venv/Scripts/python.exe -X utf8 manage.py check
+System check identified no issues (0 silenced).
+.venv/Scripts/python.exe -X utf8 manage.py makemigrations --check --dry-run
+No changes detected
+Python 3.14.11 (MSC v.1944 64 bit AMD64)
+Django 5.2.20
+SQLite 3.50.4
+git diff --check: exit 0
+说明：以上为实际命令输出的文字记录。完整132项测试与并发/升级/归档输出另见 story-1-4-integration-test-output.txt。
