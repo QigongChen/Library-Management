@@ -2,7 +2,7 @@
 title: 'Story 1.3 登记并查询实体册'
 type: 'feature'
 created: '2026-12-11'
-status: 'in-review'
+status: 'done'
 baseline_commit: '61f421db16e6a525643611cfba26407603b4cdc4'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -99,3 +99,7 @@ AC采用Given/When/Then：
 最终父流程独立执行依赖/系统/迁移漂移检查及完整101项测试（63.939s）通过，含临时文件库双连接并发、commit失败四表回滚、只读快照、BUSY及真实HTTP重启；真实1.2库副本迁移通过，未改变源库。三路内置评审有效发现已修正并复核，无延期项；低级收据摘要建议拒绝，重复发现合并。证据见story-1-3-verification.md及两份测试输出。
 
 公共核心P1为独立提交339eddbd9e4d0b18c77d0c953f5b947f0eb63107，只改四个中立文件；原基线不改写。修正后的中立zip独立临时目录65项通过（33.471s），干预时序及摘要见experiment-A-run-record.md。Y未执行。用户人工验收尚未执行，遵循用户要求spec保持in-review、sprint保持review，覆盖技能默认自动done。启动沿用`manage.py runserver 127.0.0.1:8000 --noreload`。
+
+## 人工验收结论
+
+2026-12-11（北京时间），用户在本聊天明确确认“Story 1.3 人工验收通过”。据此将本规格及冲刺Story 1.3状态由review更新为done；上文待验收记录为交付阶段历史。此前101项自动测试及内置评审证据保持不变，本次仅更新验收记录，没有改动应用代码或重跑测试。Story 1.4及其他未实施故事保持backlog，实验Y未启动；此确认不代表实验A整体或课程审批通过。

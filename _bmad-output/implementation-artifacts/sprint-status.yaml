@@ -6,6 +6,7 @@
 # Story1.2：实现、43项测试和三路内置评审完成，等待人工验收；保持review，不标done。
 # 后续：用户明确确认Story1.2人工验收通过，转done；1.3尚未开始。此前状态注释为阶段历史。
 # Story1.3：实现、最终101项测试及三路内置评审修正完成；保持review等待人工验收。实验Y未启动，未实施其他故事。
+# 后续：2026-12-11用户明确确认“Story 1.3 人工验收通过”，转done；1.4保持backlog，实验Y未启动。上方为阶段历史。
 generated: '2026-12-10'
 project: Library-Management
 tracking_system: file-system
@@ -13,7 +14,7 @@ development_status:
   epic-1: in-progress
   1-1-使用共用账号安全登录与退出: done
   1-2-每次业务提交时声明实际管理员: done
-  1-3-登记并查询实体册: review
+  1-3-登记并查询实体册: done
   1-4-登记并查询学生: backlog
   epic-1-retrospective: optional
 

@@ -1,6 +1,6 @@
 # Story 1.3 实体册登记与查询验证
 
-2026-12-11。公共基线：`f4906e3fd254cb6996d46130a8d8fa1c236ee093`。X在公共冻结与中立快照导出后实施；首次实现未改library_core，评审后作公共修正P1（见末节），没有实施Y。三路内置评审、修正及父流程全量复核已完成；当前review，等待用户人工验收，不标done。实验控制及局限另见experiment-A-run-record.md。
+2026-12-11。公共基线：`f4906e3fd254cb6996d46130a8d8fa1c236ee093`。X在公共冻结与中立快照导出后实施；首次实现未改library_core，评审后作公共修正P1（见末节），没有实施Y。三路内置评审、修正及父流程全量复核已完成；用户在本聊天明确确认“Story 1.3 人工验收通过”，当前done。实验控制及局限另见experiment-A-run-record.md。
 
 ## 实际执行
 
@@ -32,7 +32,9 @@
 
 另验证：同UUID同内容双连接重放原收据；独立持锁者造成约5秒BUSY/503/retryable=true，原号可重试；页面错误不额外query或显示业务列表；返回物化对象事务外零查询。固定UTC时刻2026-12-10T16:01:00Z，HTML确为2026-12-11 00:01:00北京时间。date过滤器会按全局UTC二次转换，已改为视图固定+08格式化字符串并增加断言。锁内身份失效时HTML重定向登录。
 
-## 人工验收步骤（尚未执行）
+## 人工验收步骤（用户已确认通过）
+
+2026-12-11（北京时间）用户在本聊天确认验收通过，规格及冲刺状态据此更新为done。以下保留交付时的验收步骤；未另行收到逐步骤截图、录像或设备信息，不补造验收细节。本次只更新文档，没有重跑自动测试。
 
 1. 停服备份.local，执行 `.venv\Scripts\python.exe manage.py migrate --database default`，再运行 `.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000 --noreload`。
 2. 登录，从首页进入实体册页面，显式选择管理员，登记模拟册号007/书名/作者，确认跳收据与列表可查、前导零保留、北京时间正确。
@@ -55,4 +57,4 @@ catalog修复：取消浏览器maxlength硬截断，后台仍按trim后64/200/10
 
 实现代理先运行修改所覆盖模块：`manage.py test catalog.tests.test_views catalog.tests.test_services catalog.tests.test_concurrency library_core.tests.test_core --verbosity 2`，56项通过（29.501s）。父流程随后独立全量101项通过（63.939s），依赖、系统及迁移漂移检查均通过。完整输出与观测证据分别保存于 [story-1-3-review-fix-output.txt](story-1-3-review-fix-output.txt) 和 [story-1-3-test-output.txt](story-1-3-test-output.txt)。独立读快照阻塞真实COMMIT时，已观察收据插入后四表各1，约5.351秒后BUSY并完整回滚四表各0，释放读快照后原UUID重试成功。另有执行前独立EXCLUSIVE锁测试验证503、字段/请求号保留且没有业务写入。
 
-三路评审及两项父预审共15条逐项归档在规格Review Triage Log；有效发现已修正并验证，一条分页发现为重复，一条低级收据摘要建议经核实拒绝，无延期项。首次完整评审需修正，按实验预定口径为0/1；最终测试通过不改写首次结果。仅此故事进入review，1.4及其他故事保持backlog。
+三路评审及两项父预审共15条逐项归档在规格Review Triage Log；有效发现已修正并验证，一条分页发现为重复，一条低级收据摘要建议经核实拒绝，无延期项。首次完整评审需修正，按实验预定口径为0/1；最终测试通过不改写首次结果。此故事交付时为review，现经用户人工验收转done；1.4及其他未实施故事保持backlog。
