@@ -11,3 +11,9 @@ input:not([type=hidden]) { box-sizing: border-box; width: 100%; padding: .7rem; 
 button { margin-top: 1.5rem; padding: .75rem 1.5rem; background: #176450; color: white; border: 0; border-radius: 5px; font: inherit; cursor: pointer; }
 input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid #b57715; outline-offset: 3px; }
 .errorlist { color: #a02a21; padding-left: 1.2rem; line-height: 1.5; }
+.panel { padding: 1.5rem; margin: 1.5rem 0; border: 1px solid #cad9d1; border-radius: 12px; background: white; }
+select { padding: .7rem; max-width: 100%; font: inherit; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .7rem; border-bottom: 1px solid #cad9d1; overflow-wrap: anywhere; }
+nav a { display: inline-block; margin: 1rem 1rem 0 0; }

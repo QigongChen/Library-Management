@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}实体册登记与查询 · 班级图书角{% endblock %}
+{% block content %}
+<h1>实体册登记与查询</h1>
+<p><a href="{% url 'home' %}">返回首页</a></p>
+<section class="panel">
+  <h2>登记一本实体册</h2>
+  <p>册号区分每一本实物，保留前导零；书名相同可使用不同册号。</p>
+  {% if error %}<p role="alert">{{ error.message }}（{{ error.code }}）</p>{% endif %}
+  {{ form.non_field_errors }}
+  <form method="post" action="{% url 'copies' %}">
+    {% csrf_token %}
+    {{ form.request_id }}{{ form.expected_versions }}
+    {{ form.request_id.errors }}{{ form.expected_versions.errors }}
+    {{ form.copy_code.as_field_group }}
+    {{ form.title.as_field_group }}
+    {{ form.author.as_field_group }}
+    {% include 'accounts/_operator_field.html' %}
+    <button type="submit">登记实体册</button>
+  </form>
+  {% if form.is_bound %}
+    <p>本次请求号：{{ form.request_id.value|default:'缺失' }}。重试或刷新提交时沿用此号。</p>
+    {% if form.cleaned_data.request_id %}<p><a href="{% url 'request-receipt' form.cleaned_data.request_id %}">查询本次是否已成功</a>；未查到仍用原请求号重试。</p>{% endif %}
+  {% endif %}
+  <p><a href="{% url 'copies' %}">开始独立的新登记</a></p>
+</section>
+{% if listing %}
+<section class="panel">
+  <h2>查询实体册</h2>
+  <form method="get" action="{% url 'copies' %}">
+    <label for="filter-code">册号（精确）</label><input id="filter-code" name="copy_code" value="{{ filters.copy_code }}" maxlength="64">
+    <label for="filter-title">书名包含</label><input id="filter-title" name="title" value="{{ filters.title }}" maxlength="200">
+    <button type="submit">查询</button>
+  </form>
+  <p>共 {{ listing.total }} 册 · 第 {{ listing.page }} 页 · 截至 {{ display_time }}（北京时间）</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>册号</th><th>书名</th><th>作者</th><th>册况</th><th>可借情况</th></tr></thead>
+    <tbody>{% for copy in listing.items %}<tr>
+      <td>{{ copy.copy_code }}</td><td>{{ copy.title }}</td><td>{{ copy.author }}</td>
+      <td>{% if copy.condition == 'GOOD' %}完好{% elif copy.condition == 'DAMAGED' %}破损{% else %}遗失{% endif %}</td>
+      <td>{% if copy.is_available %}可借{% else %}{% for reason in copy.unavailable_reasons %}{% if reason == 'LOST' %}遗失{% elif reason == 'DAMAGED' %}破损{% else %}在借{% endif %}{% if not forloop.last %}、{% endif %}{% endfor %}，不可借{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="5">未找到符合条件的实体册。</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <nav>{% if previous_url %}<a href="{{ previous_url }}">上一页</a>{% endif %} {% if next_url %}<a href="{{ next_url }}">下一页</a>{% endif %}</nav>
+</section>
+{% endif %}
+{% endblock %}

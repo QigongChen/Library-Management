@@ -1,6 +1,6 @@
 # 班级图书角
 
-当前实现 Story 1.1 登录/退出、Story 1.2 管理员候选及身份快照，以及候选无关的公共审计、事务、幂等收据和只读查询核心。首页只展示登录状态；书目、学生、借还、撤销及统计尚未实现。无 Django 管理后台或候选管理页面。
+当前实现 Story 1.1 登录/退出、Story 1.2 管理员身份声明及 Story 1.3 实体册登记与查询，接入公共审计、幂等收据和只读快照。学生、借还、撤销及统计尚未实现。无 Django 管理后台或候选管理页面。
 
 ## Windows 冷启动
 
@@ -25,7 +25,7 @@
 首次加载设置会在忽略的 `.local/secret_key` 保存随机配置密钥，SQLite 绝对路径为仓库下 `.local/db.sqlite3`。保留这两个文件才能保留账号及未过期会话；密钥更换会使现有会话失效。不要把它们提交版本库。此启动方式供本机 HTTP 演示；跨主机 HTTPS 部署不在本故事范围。
 
 ```powershell
-.venv\Scripts\python.exe manage.py test accounts library_core --verbosity 2
+.venv\Scripts\python.exe manage.py test accounts library_core catalog --verbosity 2
 ```
 
 测试包括真实 CSRF、外站 next、错误/空凭据、过期会话、退出 cookie 重放及初始化幂等。一般测试使用独立测试库；重启测试另建临时文件库，启动并真正停止三个服务进程，通过 HTTP 验证两次重启。`LIBRARY_DATABASE_PATH` 仅供该隔离测试覆盖文件路径；正常演示不要设置。测试不会创建演示账号。测试临时账号和密码只在隔离库中使用。
@@ -63,7 +63,7 @@ A/C 的业务表单可继承 `accounts.forms.OperatorSelectionForm`，在带 `{%
 
 B 在1.3实现 `execute(command_name, payload, context)`，A/C 将 `OperatorContext` 作为第三参数直接传入，其中包含account、operator_id、request_id及expected_versions。B的execute先鉴权，进入default IMMEDIATE短事务、获得写锁后取一次 `accounts.clock.server_now()`，用该时刻调用 `snapshot_identity(context, server_time=instant)`，再与业务变更、Operation和成功收据同事务提交。快照函数在default重新查询有效账号和候选，返回冻结的 `account_id/operator_id/operator_name/operator_student_no/occurred_at` 值；不得传入浏览器提供的时间或把模型作为历史快照。`beijing_time(instant)` 固定UTC+08:00展示，存储时间为UTC aware。请求边界的预检查不能代替锁内复查。
 
-以上是1.2的身份接缝背景。当前公共准备已提供 `library_core.commands.execute`、`library_core.queries.query` 与三张审计表，生产命令注册表为空，无业务提交路由。中立运行说明及实际策略接缝见 [公共核心说明](library_core/README.md)。产品策略及页面在公共基础冻结后另行集成验证。
+以上是1.2的身份接缝背景。公共核心已提供 `library_core.commands.execute`、`library_core.queries.query` 与三张审计表，中立运行说明见 [公共核心说明](library_core/README.md)。公共提交冻结后，catalog注册唯一产品命令REGISTER_COPY及copies查询，页面只调用上述服务。
 
 实际验证与验收边界见 [Story 1.1 验证记录](_bmad-output/implementation-artifacts/story-1-1-verification.md)。人工验收前故事不标 done。
 
@@ -78,4 +78,14 @@ Story 1.2 的逐AC结果和人工验收步骤见 [Story 1.2 验证记录](_bmad-
 - 锁竞争或路径权限错误：停止重复服务、检查目录可写后重试。首次生成密钥时串行启动；不要同时在新目录启动多个进程。
 - 停服备份：确认服务已停止后复制 `.local` 到安全目录。恢复前先保留当前副本，再恢复原库及原密钥；不要只换密钥或直接SQL修补。
 
-Story 1.1 的19项回归保留；accounts共43项，公共核心新增19项测试，合计62项通过。证据见 [公共核心验证记录](_bmad-output/implementation-artifacts/library-core-verification.md)。其他两台开发机、评审机和离线安装尚未实测。
+Story 1.1 的19项回归保留；accounts共43项，公共核心19项，catalog29项。公共准备证据见 [公共核心验证记录](_bmad-output/implementation-artifacts/library-core-verification.md)，实体册逐AC及人工步骤见 [Story 1.3 验证记录](_bmad-output/implementation-artifacts/story-1-3-verification.md)。其他两台开发机、评审机和离线安装尚未实测。
+
+## 实体册登记与查询（Story 1.3）
+
+更新代码后先停服务、备份 `.local`，使用同一解释器执行 `.venv\Scripts\python.exe manage.py migrate --database default`，然后按原命令启动。迁移已在临时空文件库及真实1.2库的副本验证；自动验证没有升级演示库。
+
+登录后从首页进入“登记与查询实体册”（`/copies`）。填写册号、书名、作者，并为本次提交显式选择管理员。三字段去首尾空白，长度分别64/200/100，册号保留前导零且历史唯一；同名书可使用不同册号。登记成功303跳到受保护收据。书名/册号筛选分别为子串/精确，组合条件取AND；列表默认每页20，最多100，按新登记在前。页面时刻为北京时间。
+
+失败页面保留原输入与请求号，不显示业务列表。刷新失败的POST或重试沿用原请求号；“查询本次是否已成功”只查当前账号收据，404仍需原号重试。只有开始独立的新登记时点击相应链接；不要为了重试另开新登记。缺失或格式错误的请求号需保留原始表单查明，页面不会悄悄替换请求号。
+
+给B/C的接缝：catalog.commands.RegisterCopy在default锁内检查全历史册号；catalog.queries.project_copy统一投影册况与可借原因。当前没有Loan，生产current_loan_id始终null；E2须将真实ACTIVE借阅接入统一投影并复验，不可把纯投影测试当作借阅已实现。业务页面不得直接写ORM、另造审计/收据或查询session事务。

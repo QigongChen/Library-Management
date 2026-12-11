@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel">
+  <h1>登记收据</h1>
+  <p role="status">{{ receipt.result.message }}</p>
+  <p>请求号：{{ receipt.request_id }}</p>
+  <p>操作编号：{{ receipt.result.operation_id }}</p>
+  <p>实体册编号：{% for identifier in receipt.result.affected_ids.copy_ids %}{{ identifier }}{% if not forloop.last %}、{% endif %}{% endfor %}</p>
+  <p><a href="{% url 'copies' %}">开始新登记或查询实体册</a></p>
+  <p><a href="{% url 'home' %}">返回首页</a></p>
+</section>
+{% endblock %}

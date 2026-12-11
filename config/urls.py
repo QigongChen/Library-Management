@@ -13,5 +13,6 @@ def app_css(request):
 
 urlpatterns = [
     path('', include('accounts.urls')),
+    path('', include('catalog.urls')),
     path('static/app.css', app_css, name='app-css'),
 ]

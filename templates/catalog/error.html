@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="panel"><h1>暂未完成查询</h1>
+  <p role="alert">{{ error.message }}（{{ error.code }}）</p>
+  <p>如果正在确认登记结果，请保留原请求号；未查到收据仍应沿用原号重试。</p>
+  <p><a href="{% url 'copies' %}">返回实体册页面</a></p>
+</section>
+{% endblock %}

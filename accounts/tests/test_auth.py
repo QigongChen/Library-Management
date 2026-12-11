@@ -187,7 +187,8 @@ class AuthenticationTests(TransactionTestCase):
             self.assertFalse(error.exception.retryable)
 
     def test_no_admin_or_business_routes_and_local_stylesheet(self):
-        for route in ['/admin/', '/copies', '/students', '/loans']:
+        self.assertRedirects(self.client.get('/copies'), '/login?next=/copies')
+        for route in ['/admin/', '/students', '/loans']:
             self.assertEqual(self.client.get(route).status_code, 404)
         response = self.client.get('/static/app.css')
         self.assertEqual(response.status_code, 200)
