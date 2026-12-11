@@ -2,12 +2,13 @@
 # 状态只记录本次实际进展，不能作为 M1/M2 或课程验收证明。
 # 2026-12-11：uv及本机目标栈检查通过，1.1规格为draft；用户确认M1/M2尚未通过，暂不写应用代码，1.1保持backlog。
 # 后续：用户明确确认M1/M2已通过并批准1.1；实现、19项测试及内置评审完成，等待人工验收，不标done。上方注释为规划/环境阶段历史。
+# 再后续：用户确认已手动验收上述步骤，Story1.1转done；其余故事保持backlog，epic-1仍in-progress。
 generated: '2026-12-10'
 project: Library-Management
 tracking_system: file-system
 development_status:
   epic-1: in-progress
-  1-1-使用共用账号安全登录与退出: review
+  1-1-使用共用账号安全登录与退出: done
   1-2-每次业务提交时声明实际管理员: backlog
   1-3-登记并查询实体册: backlog
   1-4-登记并查询学生: backlog
@@ -32,6 +33,6 @@ development_status:
   4-1-查询当前逾期名单并人工提醒: backlog
   4-2-核对首页四项统计与库存明细: backlog
   epic-4-retrospective: optional
-last_updated: 2026-12-11 20:57
+last_updated: 2026-12-11 21:08
 project_key: NOKEY
 story_location: _bmad-output/implementation-artifacts

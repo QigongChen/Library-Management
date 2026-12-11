@@ -2,7 +2,7 @@
 title: 'Story 1.1 使用共用账号安全登录与退出'
 type: 'feature'
 created: '2026-12-11'
-status: 'in-review'
+status: 'done'
 baseline_commit: '8d1c8ed9db2892bbbc5da32bfa19d7b238fcebd6'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -96,3 +96,5 @@ context: ['_bmad-output/project-context.md']
 B负责共享配置、依赖及后续迁移串行集成；C复用基础模板、受保护首页及认证守卫。后续 execute(command_name,payload,context) 和 query(name,filters,authenticated_account) 沿用合同，本故事不预建空实现。未通过首个迁移与认证测试前不宣称公共基础已冻结。
 
 最终复验：父代理执行19项测试（16.047s）全部通过，无跳过；pip check、manage.py check、迁移及漂移检查通过。内置评审完成；规格in-review、迭代表review，依用户要求人工验收前不设done。
+
+后续人工验收：用户明确反馈“我已经手动验收了这些”。依据本轮确认记录Story 1.1人工验收通过，规格与迭代表转为done；未声称重新执行自动测试、其他机器验证或全系统课程验收。
