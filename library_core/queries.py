@@ -22,8 +22,11 @@ def _receipt(filters, account, instant):
         account_id=account.pk, request_id=request_id).first()
     if receipt is None:
         raise DomainError('NOT_FOUND', '未找到已提交的收据，请保留原请求号。', status=404)
-    return {'as_of': instant.isoformat(), 'request_id': request_id,
-            'result': loads_object(receipt.result_json)}
+    try:
+        result = loads_object(receipt.result_json)
+    except DomainError:
+        raise ValueError('Invalid stored receipt') from None
+    return {'as_of': instant.isoformat(), 'request_id': request_id, 'result': result}
 
 
 def query(name, filters, authenticated_account):
@@ -33,6 +36,9 @@ def query(name, filters, authenticated_account):
         raise
     except DatabaseError:
         logger.exception('Query database failure')
+        raise DomainError('INTERNAL_ERROR', '查询未完成，请重试。', status=500) from None
+    except Exception:
+        logger.exception('Query failure')
         raise DomainError('INTERNAL_ERROR', '查询未完成，请重试。', status=500) from None
 
 
@@ -55,4 +61,7 @@ def _query(name, filters, authenticated_account):
         else:
             result = QUERY_POLICIES[name](filters, account, instant, beijing_time(instant).date())
         # Encoding inside the transaction also rejects lazy values escaping it.
-        return loads_object(dumps(result))
+        try:
+            return loads_object(dumps(result))
+        except DomainError:
+            raise ValueError('Invalid query output') from None

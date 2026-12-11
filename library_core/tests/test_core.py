@@ -256,6 +256,50 @@ class CoreTests(TransactionTestCase):
         self.assertEqual(error.exception.code, 'INTERNAL_ERROR')
         self.assertNotIn('unrelated', str(error.exception))
 
+    def test_server_output_failures_are_internal_and_rollback(self):
+        for mutation in [commands.Mutation(after_fields={'bad': object()}),
+                         commands.Mutation(message='\ud800')]:
+            original = MarkerPolicy.apply
+            def malformed(policy, *args):
+                original(policy, *args)
+                return mutation
+            with patch.object(MarkerPolicy, 'apply', malformed), self.assertLogs('library_core.commands', level='ERROR'):
+                with self.assertRaises(DomainError) as error:
+                    execute('REPAIR', {'marker': 'bad-output'}, self.context)
+            self.assertEqual((error.exception.code, error.exception.status), ('INTERNAL_ERROR', 500))
+            self.assertFalse(connections['default'].in_atomic_block)
+            self.assertEqual(self.counts(), (0, 0, 0, 0))
+
+    def test_query_runtime_malformed_output_and_stored_receipt_are_internal(self):
+        for policy in [lambda *args: (_ for _ in ()).throw(RuntimeError('secret')),
+                       lambda *args: {'bad': object()}, lambda *args: []]:
+            with patch.dict(queries.QUERY_POLICIES, {'bad': policy}), self.assertLogs('library_core.queries', level='ERROR'):
+                with self.assertRaises(DomainError) as error:
+                    query('bad', {}, self.account)
+            self.assertEqual((error.exception.code, error.exception.status), ('INTERNAL_ERROR', 500))
+            self.assertFalse(connections['read'].in_atomic_block)
+        execute('REPAIR', {'marker': 'receipt'}, self.context)
+        # Deliberate storage corruption via raw SQL bypasses append-only API.
+        with connections['default'].cursor() as cursor:
+            cursor.execute('UPDATE library_core_requestreceipt SET result_json = %s', ['bad'])
+        for call, logger in [(lambda: query('request_receipt', {'request_id': self.context.request_id}, self.account), 'library_core.queries'),
+                              (lambda: execute('REPAIR', {'marker': 'receipt'}, self.context), 'library_core.commands')]:
+            with self.assertLogs(logger, level='ERROR'), self.assertRaises(DomainError) as error:
+                call()
+            self.assertEqual(error.exception.code, 'INTERNAL_ERROR')
+
+    def test_positional_upsert_cannot_overwrite_audit_or_receipt(self):
+        execute('REPAIR', {'marker': 'immutable-positional'}, self.context)
+        for model, field, changed in [(Operation, 'operator_name', 'changed'),
+                                      (RequestReceipt, 'result_json', '{}')]:
+            item = model.objects.get()
+            original = getattr(item, field)
+            setattr(item, field, changed)
+            with self.assertRaises(TypeError):
+                model.objects.bulk_create([item], None, False, True, [field], ['id'])
+            item.refresh_from_db()
+            self.assertEqual(getattr(item, field), original)
+
     def test_read_alias_same_file_deferred_query_only_and_migrations_blocked(self):
         primary, read = connections['default'], connections['read']
         self.assertEqual(Path(primary.settings_dict['NAME']).resolve(), Path(read.settings_dict['NAME']).resolve())

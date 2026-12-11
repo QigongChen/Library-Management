@@ -64,6 +64,20 @@ def _is_busy(error):
     return code is not None and code & 0xff in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 
 
+def _output_json(value):
+    try:
+        return dumps(value)
+    except DomainError:
+        raise ValueError('Invalid server output') from None
+
+
+def _stored_object(value):
+    try:
+        return loads_object(value)
+    except DomainError:
+        raise ValueError('Invalid stored receipt') from None
+
+
 def execute(command_name, payload, context):
     try:
         return _execute(command_name, payload, context)
@@ -111,14 +125,14 @@ def _execute(command_name, payload, context):
         if receipt is not None:
             if receipt.payload_hash != digest:
                 raise DomainError('IDEMPOTENCY_CONFLICT', '请求号已用于不同内容。', status=409)
-            return loads_object(receipt.result_json)
+            return _stored_object(receipt.result_json)
         mutation = policy.apply(prepared, versions, identity)
         _validate_mutation(mutation)
         operation = Operation.objects.using('default').create(
             kind=command_name, account_id=identity.account_id, operator_id=identity.operator_id,
             operator_name=identity.operator_name, operator_student_no=identity.operator_student_no,
             occurred_at=identity.occurred_at, input=dumps(original),
-            before_fields=dumps(mutation.before_fields), after_fields=dumps(mutation.after_fields),
+            before_fields=_output_json(mutation.before_fields), after_fields=_output_json(mutation.after_fields),
             schema_version=1)
         OperationResource.objects.using('default').bulk_create([
             OperationResource(operation=operation, resource_type=kind, resource_id=resource_id)
@@ -126,7 +140,7 @@ def _execute(command_name, payload, context):
         result = {'operation_id': operation.pk, 'request_id': request_id,
                   'affected_ids': mutation.affected_ids, 'versions': versions_object(mutation.versions),
                   'message': mutation.message}
-        encoded = dumps(result)
+        encoded = _output_json(result)
         RequestReceipt.objects.using('default').create(account_id=identity.account_id,
             request_id=request_id, payload_hash=digest, operation=operation, result_json=encoded)
         return loads_object(encoded)
