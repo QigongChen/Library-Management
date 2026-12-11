@@ -1,19 +1,35 @@
-# E1/E2 故事已逐张获用户确认但尚未开发；等待 E3/E4 规划完成及团队评审后开始开发。
+# 2026-12-11 已确认 E1～E4 共 15 张故事卡。开发和测试尚未开始。
 # 状态只记录本次实际进展，不能作为 M1/M2 或课程验收证明。
 generated: '2026-12-10'
 project: Library-Management
 tracking_system: file-system
 development_status:
   epic-1: backlog
-  1-1-login-logout: backlog
-  1-2-operator-context: backlog
-  1-3-copy-registration-query: backlog
-  1-4-student-registration-query: backlog
+  1-1-使用共用账号安全登录与退出: backlog
+  1-2-每次业务提交时声明实际管理员: backlog
+  1-3-登记并查询实体册: backlog
+  1-4-登记并查询学生: backlog
+  epic-1-retrospective: optional
+
   epic-2: backlog
-  2-1-borrow: backlog
-  2-2-eligibility: backlog
-  2-3-renew: backlog
-  2-4-return-and-repair: backlog
-  2-5-mark-lost: backlog
+  2-1-借出可借实体册: backlog
+  2-2-看懂借阅资格拒绝原因: backlog
+  2-3-按规则续借一次: backlog
+  2-4-归还图书并登记破损修复: backlog
+  2-5-登记遗失并结束借阅: backlog
+  epic-2-retrospective: optional
+
   epic-3: backlog
+  3-1-查询图书与学生的借阅历史: backlog
+  3-2-查看撤销依赖和阻断原因: backlog
+  3-3-逐笔撤销借阅和册况操作: backlog
+  3-4-撤销错误建档并重新登记同一对象: backlog
+  epic-3-retrospective: optional
+
   epic-4: backlog
+  4-1-查询当前逾期名单并人工提醒: backlog
+  4-2-核对首页四项统计与库存明细: backlog
+  epic-4-retrospective: optional
+last_updated: 12-11-2026 17:42
+project_key: NOKEY
+story_location: _bmad-output/implementation-artifacts
