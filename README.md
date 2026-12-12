@@ -93,7 +93,7 @@ Story 1.1 的19项回归保留；最终101项测试通过（63.939秒），其�
 
 ## 学生登记与查询（Story 1.4）
 
-Story 1.4 已接入主项目，状态保持 review，等待本项目人工验收。Y 原始交付保存在 [原始证据](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-delivery.md)，集成修正及本轮实测单独见 [Story 1.4 验证记录](_bmad-output/implementation-artifacts/story-1-4-verification.md)。Y 原报告的81项不代表本轮测试，也不能与X的101项相加。
+Story 1.4 已接入主项目，2026-12-11用户确认本项目人工验收通过，状态done；E1四张故事全部完成。Y 原始交付保存在 [原始证据](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-delivery.md)，集成修正及本轮实测单独见 [Story 1.4 验证记录](_bmad-output/implementation-artifacts/story-1-4-verification.md)。Y 原报告的81项不代表本轮测试，也不能与X的101项相加。
 
 先停止服务并备份 `.local`，执行 `.venv\Scripts\python.exe manage.py migrate --database default`，再按原命令启动。自动验证只使用临时空库和含原图书/身份/审计/收据的基线副本，未升级演示库。保留Y原 `students/0001_initial`，新增0002修正字段与有效标志，不导入Y数据库。
 
@@ -103,4 +103,4 @@ Story 1.4 已接入主项目，状态保持 review，等待本项目人工验收
 
 后续E2接入 `students.policies.loan_projection_source(student_ids, today)`：在已有read快照内批量提供含student_id/status/due_on日期的借阅事实。统一投影仅计算ACTIVE笔数，due_on早于北京时间today才逾期。现无Loan，返回0/false；带活动/结束状态和跨日的测试夹具用于验证投影，不表示已完成借还功能。
 
-最新集成验证：独立评审修正后，父流程137项测试全部通过（106.676秒），依赖、配置和迁移检查通过。失败页支持保留原内容的同号重试及收据查询；学生与图书入口均保留。当前Story1.4仍为review，等待主项目人工验收，E2未开发。
+最新集成验证：独立评审修正后，父流程137项测试全部通过（106.676秒），依赖、配置和迁移检查通过。失败页支持保留原内容的同号重试及收据查询；学生与图书入口均保留。用户随后确认Story1.4主项目人工验收通过，Story1.4与E1均为done；E2未开发。本次仅更新验收记录，未重新运行测试。

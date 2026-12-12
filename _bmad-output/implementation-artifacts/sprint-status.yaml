@@ -11,11 +11,11 @@ generated: '2026-12-10'
 project: Library-Management
 tracking_system: file-system
 development_status:
-  epic-1: in-progress
+  epic-1: done
   1-1-使用共用账号安全登录与退出: done
   1-2-每次业务提交时声明实际管理员: done
   1-3-登记并查询实体册: done
-  1-4-登记并查询学生: review
+  1-4-登记并查询学生: done
   epic-1-retrospective: optional
 
   epic-2: backlog
@@ -42,3 +42,4 @@ project_key: NOKEY
 story_location: _bmad-output/implementation-artifacts
 
 # Story1.4：独立评审修正后，父流程137项自动测试通过；原Y证据已保存，等待主项目人工验收，保持review，E1仍in-progress。
+# 后续：2026-12-11用户明确确认Story1.4主项目人工验收通过，转done；E1四张故事均done，epic-1转done。回顾仍optional，E2～E4保持backlog。

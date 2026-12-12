@@ -2,7 +2,7 @@
 title: 'Story 1.4 集成学生登记与查询'
 type: 'feature'
 created: '2026-12-11'
-status: 'in-review'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 baseline_commit: '0fc2d131151c67eb4044a79aafcd8248318c9ff9'
@@ -81,4 +81,8 @@ context: ['_bmad-output/project-context.md', '_bmad-output/implementation-artifa
 
 用`.venv/Scripts/python.exe`执行`-m pip check`、`manage.py check`、`manage.py makemigrations --check --dry-run`及`manage.py test --verbosity 2`。空库和升级测试使用临时文件，不改演示库；记录实际结果，不将Y报告81项当本轮结果。
 
-首轮实现验证132项通过（104.263秒）。三路评审修正后，父流程重新独立执行依赖、配置及迁移漂移检查，全部通过；完整137项通过（106.676秒），无跳过。证据和人工步骤见 [验证记录](story-1-4-verification.md)。原Y64文件校验不变，公共核心/依赖未改，未迁移演示库、未提交推送。用户主项目人工验收待完成，保持in-review。
+首轮实现验证132项通过（104.263秒）。三路评审修正后，父流程重新独立执行依赖、配置及迁移漂移检查，全部通过；完整137项通过（106.676秒），无跳过。证据和人工步骤见 [验证记录](story-1-4-verification.md)。原Y64文件校验不变，公共核心/依赖未改，实施阶段未迁移演示库、未提交推送。之后的人工验收结论见下节。
+
+## 人工验收结论
+
+2026-12-11（北京时间），用户在本聊天明确确认“Story 1.4 主项目人工验收通过”。据此将本规格和冲刺Story 1.4更新为done；E1四张故事现均为done，epic-1同步完成，回顾仍为optional。本轮仅更新记录，没有修改应用代码、重新运行测试或操作数据库。既有137项自动验证证据及Y原始归档保持不变；E2未开始，实验A缺失度量与局限仍按原记录保留。
