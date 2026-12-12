@@ -1,0 +1,55 @@
+Story 4.1 verification evidence — 2026-12-12
+Baseline: 67984bad4db5f9a1c618693411b0af8419a783fb
+Runtime: Python 3.14.8 / Django 5.2.20 / SQLite 3.53.1
+
+TARGETED REPORTS SUITE
+Command: .venv/Scripts/python.exe manage.py test reports --noinput --verbosity 2
+Observed process exit code: 0
+Found 10 test(s).
+Ran 10 tests in 1.616s
+OK
+
+The following full result was appended after the initial targeted run, before review corrections.
+
+FULL VERIFICATION
+Command: .venv/Scripts/python.exe manage.py test --noinput --verbosity 2
+Observed process exit code: 0
+Found 214 test(s).
+test_anonymous_logout_expired_session_and_disabled_account_cannot_read (reports.tests.test_overdue.OverdueTests.test_anonymous_logout_expired_session_and_disabled_account_cannot_read) ... ok
+test_beijing_midnight_and_client_timezones_use_one_server_instant (reports.tests.test_overdue.OverdueTests.test_beijing_midnight_and_client_timezones_use_one_server_instant) ... ok
+test_due_date_id_order_same_name_and_two_loans_remain_separate (reports.tests.test_overdue.OverdueTests.test_due_date_id_order_same_name_and_two_loans_remain_separate) ... ok
+test_home_link_real_filter_form_paging_cache_and_read_only (reports.tests.test_overdue.OverdueTests.test_home_link_real_filter_form_paging_cache_and_read_only) ... ok
+test_invalid_filters_are_rejected_without_business_changes (reports.tests.test_overdue.OverdueTests.test_invalid_filters_are_rejected_without_business_changes) ... ok
+test_query_errors_and_duplicate_parameters_never_render_business_rows (reports.tests.test_overdue.OverdueTests.test_query_errors_and_duplicate_parameters_never_render_business_rows) ... ok
+test_real_returns_and_loss_voided_and_ineffective_resources_are_excluded (reports.tests.test_overdue.OverdueTests.test_real_returns_and_loss_voided_and_ineffective_resources_are_excluded) ... ok
+test_restored_state_fixtures_reappear_and_renewed_future_due_is_excluded (reports.tests.test_overdue.OverdueTests.test_restored_state_fixtures_reappear_and_renewed_future_due_is_excluded) ... ok
+test_total_and_rows_share_one_read_snapshot_during_independent_commit (reports.tests.test_overdue.OverdueTests.test_total_and_rows_share_one_read_snapshot_during_independent_commit) ... ok
+test_twenty_plus_one_pagination_filters_limits_and_literal_fragments (reports.tests.test_overdue.OverdueTests.test_twenty_plus_one_pagination_filters_limits_and_literal_fragments) ... ok
+Ran 214 tests in 156.675s
+OK
+OVERDUE_BOUNDARY {"due_on": "2026-12-15", "beijing_2359_total": 0, "beijing_0000_total": 1, "overdue_days": 1, "client_timezone_offsets": [-12, 14]}
+OVERDUE_READ_SNAPSHOT {"before_total": 1, "before_ids": [116], "after_total": 0, "after_ids": [], "same_file_independent_writer": true}
+Checks: Django check 0 issues; makemigrations --check --dry-run: No changes detected; uv --no-cache pip check: 4 packages compatible.
+
+FINAL FULL VERIFICATION AFTER REVIEW CORRECTIONS
+Command: .venv/Scripts/python.exe manage.py test --noinput --verbosity 2
+Observed process exit code: 0
+Found 217 test(s).
+test_anonymous_logout_expired_session_and_disabled_account_cannot_read (reports.tests.test_overdue.OverdueTests.test_anonymous_logout_expired_session_and_disabled_account_cannot_read) ... ok
+test_beijing_midnight_and_client_timezones_use_one_server_instant (reports.tests.test_overdue.OverdueTests.test_beijing_midnight_and_client_timezones_use_one_server_instant) ... ok
+test_due_date_id_order_same_name_and_two_loans_remain_separate (reports.tests.test_overdue.OverdueTests.test_due_date_id_order_same_name_and_two_loans_remain_separate) ... ok
+test_empty_out_of_range_page_keeps_total_and_first_page_filter_link (reports.tests.test_overdue.OverdueTests.test_empty_out_of_range_page_keeps_total_and_first_page_filter_link) ... ok
+test_failed_return_and_loss_preserve_the_current_overdue_row (reports.tests.test_overdue.OverdueTests.test_failed_return_and_loss_preserve_the_current_overdue_row) ... ok
+test_home_link_real_filter_form_paging_cache_and_read_only (reports.tests.test_overdue.OverdueTests.test_home_link_real_filter_form_paging_cache_and_read_only) ... ok
+test_invalid_filters_are_rejected_without_business_changes (reports.tests.test_overdue.OverdueTests.test_invalid_filters_are_rejected_without_business_changes) ... ok
+test_query_errors_and_duplicate_parameters_never_render_business_rows (reports.tests.test_overdue.OverdueTests.test_query_errors_and_duplicate_parameters_never_render_business_rows) ... ok
+test_real_renewal_on_due_day_excludes_the_loan_on_the_next_day (reports.tests.test_overdue.OverdueTests.test_real_renewal_on_due_day_excludes_the_loan_on_the_next_day) ... ok
+test_real_returns_and_loss_voided_and_ineffective_resources_are_excluded (reports.tests.test_overdue.OverdueTests.test_real_returns_and_loss_voided_and_ineffective_resources_are_excluded) ... ok
+test_restored_state_fixtures_reappear_and_renewed_future_due_is_excluded (reports.tests.test_overdue.OverdueTests.test_restored_state_fixtures_reappear_and_renewed_future_due_is_excluded) ... ok
+test_total_and_rows_share_one_read_snapshot_during_independent_commit (reports.tests.test_overdue.OverdueTests.test_total_and_rows_share_one_read_snapshot_during_independent_commit) ... ok
+test_twenty_plus_one_pagination_filters_limits_and_literal_fragments (reports.tests.test_overdue.OverdueTests.test_twenty_plus_one_pagination_filters_limits_and_literal_fragments) ... ok
+Ran 217 tests in 150.241s
+OK
+OVERDUE_BOUNDARY {"due_on": "2026-12-15", "beijing_2359_total": 0, "beijing_0000_total": 1, "overdue_days": 1, "client_timezone_offsets": [-12, 14]}
+OVERDUE_READ_SNAPSHOT {"before_total": 1, "before_ids": [119], "after_total": 0, "after_ids": [], "same_file_independent_writer": true}
+Final Django check: 0 issues. Final migration check: No changes detected. Dependency check: 4 packages compatible.

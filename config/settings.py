@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     'catalog.apps.CatalogConfig',
     'students.apps.StudentsConfig',
     'loans.apps.LoansConfig',
+    'reports.apps.ReportsConfig',
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',

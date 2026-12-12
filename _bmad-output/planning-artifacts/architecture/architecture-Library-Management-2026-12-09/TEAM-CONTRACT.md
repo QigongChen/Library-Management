@@ -142,3 +142,5 @@ Story 2.4：受保护的GET /loans/:id/return与GET /copies/:id/repair分别调�
 RETURN接受GOOD或DAMAGED。破损备注去除首尾空白后须为1至1000字符，完好归还可留空。格式错误返回INVALID_INPUT及相应字段错误。版本检查后，已结束的借阅返回ALREADY_ENDED，遗失册返回COPY_UNAVAILABLE。归还按服务端时刻结束借阅，递增LOAN、COPY及STUDENT版本。REPAIR只接受有效DAMAGED且无ACTIVE的册，其他有效册返回COPY_UNAVAILABLE，仅递增COPY版本。两种操作均只快照实际修改的业务字段。归还备注和记录在修复后仍可通过借阅列表查询。成功POST返回303到原号收据，提交失败保留原请求供恢复。
 
 Story 2.5：受保护的GET /loans/:id/lost调用mark_lost_form，仅接受严格正整数loan_id，无额外参数。单read快照返回as_of、today、loan_id、status、borrowed_on、due_on、copy、student、三versions及can_mark_lost/mark_lost_block_code/mark_lost_eligibility_message；loans元素增加can_mark_lost。不存在或失效资料返回NOT_FOUND。MARK_LOST仅接受loan_id；先校验三版本，再按ALREADY_ENDED→COPY_UNAVAILABLE（册已LOST）判断领域资格。成功只把Loan.status与Copy.condition置LOST，ended_at取锁后服务端时刻，三版本各加一，保留原学生、日期及续借次数；快照只含实际修改字段，资源关联COPY/STUDENT。POST显式确认及选择管理员，成功303到原号收据；失败保留原号和内容，可补选失效管理员。遗失记录显示结束时间并与归还区分，退出当前额度/逾期，册仍计有效总册且不可借、不可修复。
+
+Story 4.1：独立reports模块注册既有overdue查询，GET /overdue通过统一query边界获取名单，不要求声明操作者。仅ACTIVE、due_on<服务端北京today且学生/册均有效的借阅参与，保持上述字段、筛选、分页和due_on/loan_id升序合同。页面显示查询时刻和逐笔名单，GET筛选和翻页保留条件，重复参数拒绝；错误页不返回业务行，页面防缓存。名单只供人工核对提醒，不发送消息、不建立任务、不新增业务记录/版本/审计/收据。恢复状态先用夹具独立验证，与3.3真实撤销命令的联调另行复验；不新增JSON HTTP API或迁移。

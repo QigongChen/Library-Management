@@ -33,8 +33,8 @@ development_status:
   3-4-撤销错误建档并重新登记同一对象: backlog
   epic-3-retrospective: optional
 
-  epic-4: backlog
-  4-1-查询当前逾期名单并人工提醒: backlog
+  epic-4: in-progress
+  4-1-查询当前逾期名单并人工提醒: review
   4-2-核对首页四项统计与库存明细: backlog
   epic-4-retrospective: optional
 last_updated: 2026-12-12
@@ -59,3 +59,5 @@ story_location: _bmad-output/implementation-artifacts
 
 # 2026-12-12：Story2.5三路独立审查与验证补齐完成，最终204项全套通过（158.941秒）；规格in-review、冲刺review等待人工验收，E2保持in-progress。上述199项为首轮历史，不与最终204项相加。
 # 收尾：按BMAD步骤5将Build规格标为done，仅代表开发及审查交付完成；Story2.5冲刺仍review，人工验收未执行。
+
+# 2026-12-12：Story4.1独立reports模块实现及oneshot独立审查完成，首轮214项、最终217项全套均通过（最终150.241秒）；配置/迁移/依赖检查通过。Build规格done、冲刺review；E4为in-progress，4.2仍backlog。人工浏览器及真实3.3撤销联调待执行，未操作演示库。
