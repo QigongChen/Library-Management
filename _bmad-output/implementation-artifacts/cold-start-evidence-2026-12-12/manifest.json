@@ -1,6 +1,6 @@
 {
   "date": "2026-12-12",
-  "source": "用户在本聊天提供的14张截图与流程完成说明；图片原样复制，未裁剪或改写",
+  "source": "用户在本聊天先提供14张流程截图，再提供3张归还后统计及重启补证，共17张；图片原样复制，未裁剪或改写",
   "tested_commit": "fb43b7d1b70f51ea782bbbe69d286ae52c266999",
   "checkout_directory": "D:/Library-ColdStart",
   "machine_id": "CS-01（仅本轮证据编号，未对应开发电脑A/B/C）",
@@ -130,12 +130,38 @@
       "sha256": "be0d435987519670beebc09b61c9e2b424b032cb13637475405ddd550b5a2244",
       "width": 761,
       "height": 702
+    },
+    {
+      "number": 15,
+      "file": "15-dashboard-before-restart.png",
+      "source_attachment_name": "9dd3c95da6bfad9c18cca2d2c6f402b0.png",
+      "caption": "23:17:53归还后首页，总册1/可借1/在借0/逾期0",
+      "sha256": "af6d006030e1d0579ea3bb4d1c51cb9fe7add80d20811e47608bb15653373a70",
+      "width": 663,
+      "height": 783
+    },
+    {
+      "number": 16,
+      "file": "16-server-restart.png",
+      "source_attachment_name": "d7337630e74442e6d8c790f2db511a00.png",
+      "caption": "23:20:47重新执行同目录8002服务，系统检查通过",
+      "sha256": "b03b2c32d681a3184c18331d9a8eccd3ba442decd3fabad976181b89c0ea7412",
+      "width": 1457,
+      "height": 391
+    },
+    {
+      "number": 17,
+      "file": "17-dashboard-after-restart.png",
+      "source_attachment_name": "be40fcf75847ba3658c0d43ec54a4d8c.png",
+      "caption": "23:21:59重启后首页，总册1/可借1/在借0/逾期0",
+      "sha256": "11d5f6c12c06dceb86a6e620666f1c28bed5770e9568c474ee83aa87a7c47c48",
+      "width": 505,
+      "height": 737
     }
   ],
   "limits": [
     "未记录操作者实名及具体Windows版本",
-    "仅有初始首页全0截图，缺归还后首页统计截图",
-    "未提供停止重启及重启后读取截图",
+    "重启前后首页库存/借阅汇总有截图；尚无重启后历史四条的逐条截图",
     "本轮未提供续借、真实并发或全量自动化重跑证据"
   ]
 }
