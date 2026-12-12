@@ -205,6 +205,10 @@ def confirm_operation(request, path_id, command, id_field, form_class, *, payloa
             raise invalid('字段未知或重复。')
         form = form_class(request.POST)
         if not form.is_valid():
+            # The candidate may become inactive after the initial identity check.
+            # Reuse identity recovery so the first failure offers a new choice.
+            if 'operator_id' in form.errors:
+                raise OperatorRequired()
             return failure(request, invalid('请检查提交资料。'), form)
         if form.cleaned_data[id_field] != identifier:
             label = '借阅编号' if id_field == 'loan_id' else '实体册编号'

@@ -14,7 +14,7 @@ from django.test import Client, TransactionTestCase
 from django.urls import reverse
 
 from accounts.models import Operator
-from accounts.operator_context import OperatorContext
+from accounts.operator_context import OperatorContext, build_operator_context
 from accounts.tests.test_auth import FormParser
 from catalog.models import BookCopy
 from library_core.commands import execute
@@ -309,6 +309,112 @@ class ReturnRepairTests(TransactionTestCase):
         for url in (return_url, repair_url, returned['Location'], repaired['Location'], '/loans/records'):
             self.assertEqual(client.get(url).status_code, 302)
 
+    def deactivate_operator_after_precheck(self, *args, **kwargs):
+        context = build_operator_context(*args, **kwargs)
+        Operator.objects.filter(pk=self.operator.pk).update(active=False)
+        return context
+
+    def assert_operator_reselection(self, response):
+        parser = OperatorOptionsParser()
+        parser.feed(response.content.decode())
+        self.assertEqual({option.get('value') for option in parser.options},
+                         {'', str(self.repair_operator.pk)})
+        self.assertFalse(any('selected' in option for option in parser.options if option.get('value')))
+
+    def test_return_reselects_deactivated_operator_and_corrects_note_with_original_request(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.account)
+        url = reverse('loan-return', args=[self.loan.pk])
+        fields = self.hidden_fields(client.get(url))
+        fields.update(operator_id=str(self.operator.pk), return_condition='DAMAGED', damage_note='  ')
+        before = self.state()
+        with patch('loans.views.build_operator_context', side_effect=self.deactivate_operator_after_precheck):
+            rejected = client.post(url, fields)
+        self.assertContains(rejected, 'OPERATOR_REQUIRED', status_code=400)
+        self.assert_operator_reselection(rejected)
+        retry = self.hidden_fields(rejected)
+        self.assertNotIn('operator_id', retry)
+        self.assertEqual(without_csrf(retry), {key: value for key, value in without_csrf(fields).items()
+                                             if key != 'operator_id'})
+        self.assertEqual(self.state(), before)
+
+        retry['operator_id'] = str(self.repair_operator.pk)
+        correction = client.post(url, retry)
+        self.assertContains(correction, '破损归还必须填写备注', status_code=400)
+        self.assertEqual(self.state(), before)
+        corrected = self.hidden_fields(correction)
+        self.assertEqual(corrected['request_id'], fields['request_id'])
+        self.assertEqual(corrected['expected_versions'], fields['expected_versions'])
+        corrected.update(return_condition='DAMAGED', damage_note='  封面破损  ')
+        result = client.post(url, corrected)
+        self.assertEqual(result.status_code, 303)
+        self.assertEqual(result['Location'], reverse('request-receipt', args=[fields['request_id']]))
+        self.assertEqual(client.post(url, corrected)['Location'], result['Location'])
+        self.assertEqual((Operation.objects.count(), RequestReceipt.objects.count()), (1, 1))
+        operation = Operation.objects.get()
+        self.assertEqual(operation.operator_id, self.repair_operator.pk)
+        self.assertEqual(loads_object(operation.input)['damage_note'], '  封面破损  ')
+        self.loan.refresh_from_db()
+        self.assertEqual((self.loan.status, self.loan.damage_note), ('RETURNED', '封面破损'))
+
+    def test_repair_reselects_deactivated_operator_with_original_request(self):
+        execute('RETURN', dict(self.return_payload, return_condition='DAMAGED', damage_note='封面破损'),
+                self.return_context)
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.account)
+        url = reverse('copy-repair', args=[self.copy.pk])
+        fields = self.hidden_fields(client.get(url))
+        fields['operator_id'] = str(self.operator.pk)
+        before = self.state()
+        with patch('loans.views.build_operator_context', side_effect=self.deactivate_operator_after_precheck):
+            rejected = client.post(url, fields)
+        self.assertContains(rejected, 'OPERATOR_REQUIRED', status_code=400)
+        self.assert_operator_reselection(rejected)
+        retry = self.hidden_fields(rejected)
+        self.assertNotIn('operator_id', retry)
+        self.assertEqual(without_csrf(retry), {key: value for key, value in without_csrf(fields).items()
+                                             if key != 'operator_id'})
+        self.assertEqual(self.state(), before)
+        retry['operator_id'] = str(self.repair_operator.pk)
+        repaired = client.post(url, retry)
+        self.assertEqual(repaired.status_code, 303)
+        self.assertEqual(repaired['Location'], reverse('request-receipt', args=[fields['request_id']]))
+        self.assertEqual(client.post(url, retry)['Location'], repaired['Location'])
+        self.assertEqual((Operation.objects.count(), RequestReceipt.objects.count()), (2, 2))
+        self.assertEqual(Operation.objects.get(kind='REPAIR').operator_id, self.repair_operator.pk)
+        self.copy.refresh_from_db()
+        self.loan.refresh_from_db()
+        self.assertEqual(self.copy.condition, 'GOOD')
+        self.assertEqual((self.loan.status, self.loan.damage_note), ('RETURNED', '封面破损'))
+
+    def test_shared_renew_confirmation_reselects_deactivated_operator(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.account)
+        url = reverse('loan-renew', args=[self.loan.pk])
+        instant = datetime(2026, 12, 11, 1, tzinfo=timezone.utc)
+        with patch('library_core.queries.server_now', return_value=instant), \
+                patch('library_core.commands.server_now', return_value=instant):
+            fields = self.hidden_fields(client.get(url))
+            fields['operator_id'] = str(self.operator.pk)
+            before = self.state()
+            with patch('loans.views.build_operator_context', side_effect=self.deactivate_operator_after_precheck):
+                rejected = client.post(url, fields)
+            self.assertContains(rejected, 'OPERATOR_REQUIRED', status_code=400)
+            self.assert_operator_reselection(rejected)
+            retry = self.hidden_fields(rejected)
+            self.assertEqual(without_csrf(retry), {key: value for key, value in without_csrf(fields).items()
+                                                 if key != 'operator_id'})
+            self.assertEqual(self.state(), before)
+            retry['operator_id'] = str(self.repair_operator.pk)
+            renewed = client.post(url, retry)
+            self.assertEqual(renewed.status_code, 303)
+            self.assertEqual(renewed['Location'], reverse('request-receipt', args=[fields['request_id']]))
+            self.assertEqual(client.post(url, retry)['Location'], renewed['Location'])
+        self.assertEqual((Operation.objects.count(), RequestReceipt.objects.count()), (1, 1))
+        self.assertEqual(Operation.objects.get().operator_id, self.repair_operator.pk)
+        self.loan.refresh_from_db()
+        self.assertEqual((self.loan.due_on, self.loan.renew_count), (date(2026, 12, 18), 1))
+
     @staticmethod
     def hidden_fields(response):
         parser = FormParser()
@@ -318,3 +424,23 @@ class ReturnRepairTests(TransactionTestCase):
 
 def without_csrf(fields):
     return {key: value for key, value in fields.items() if key != 'csrfmiddlewaretoken'}
+
+
+class OperatorOptionsParser(FormParser):
+    def __init__(self):
+        super().__init__()
+        self.in_operator_select = False
+        self.options = []
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        attrs = dict(attrs)
+        if tag == 'select':
+            self.in_operator_select = attrs.get('name') == 'operator_id'
+        elif tag == 'option' and self.in_operator_select:
+            self.options.append(attrs)
+
+    def handle_endtag(self, tag):
+        super().handle_endtag(tag)
+        if tag == 'select':
+            self.in_operator_select = False
