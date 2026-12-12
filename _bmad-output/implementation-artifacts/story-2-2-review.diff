@@ -1,0 +1,397 @@
+diff --git a/_bmad-output/implementation-artifacts/sprint-status.yaml b/_bmad-output/implementation-artifacts/sprint-status.yaml
+index 2435278..0c40910 100644
+--- a/_bmad-output/implementation-artifacts/sprint-status.yaml
++++ b/_bmad-output/implementation-artifacts/sprint-status.yaml
+@@ -20,7 +20,7 @@ development_status:
+ 
+   epic-2: in-progress
+   2-1-借出可借实体册: done
+-  2-2-看懂借阅资格拒绝原因: backlog
++  2-2-看懂借阅资格拒绝原因: review
+   2-3-按规则续借一次: backlog
+   2-4-归还图书并登记破损修复: backlog
+   2-5-登记遗失并结束借阅: backlog
+diff --git a/_bmad-output/planning-artifacts/architecture/architecture-Library-Management-2026-12-09/TEAM-CONTRACT.md b/_bmad-output/planning-artifacts/architecture/architecture-Library-Management-2026-12-09/TEAM-CONTRACT.md
+index 43865fc..5045b86 100644
+--- a/_bmad-output/planning-artifacts/architecture/architecture-Library-Management-2026-12-09/TEAM-CONTRACT.md
++++ b/_bmad-output/planning-artifacts/architecture/architecture-Library-Management-2026-12-09/TEAM-CONTRACT.md
+@@ -132,3 +132,5 @@ dashboard固定返回`{as_of,today,total_copies,available_copies,on_loan_copies,
+ B的负担最大，不能按“三个模块一样大”排期。A/C并行承担用例、页面及运行验证，B集中状态机；测试案例与预期由三人共同确认。后续Codex也必须按此分工交接，不用三份互相冲突的提示词各造模型。
+ 
+ 并行开始前冻结本合同和首个共享迁移；每项合同改动列出受影响模块及验收，由B串行合入共享文件。A/C自己的分支可以基于明确返回形状写页面，但提交时必须联调真实服务。迁移冲突以真实schema合并并从空库验证，不删除已使用的迁移假装无冲突。
++
++Story 2.2：students及borrow_form.student保留原字段，新增active_due_dates、overdue_due_dates（排序ISO日期数组，每笔ACTIVE一项，允许重复），borrow_block_code（OVERDUE_BLOCKED优先于LIMIT_REACHED，否则null）、borrow_eligibility_message（中文资格及处理建议）。仅ACTIVE参与；due_on<北京today才逾期。读写共用纯资格解释函数，分别在已有read快照/default写锁内物化事实；错误消息直接携带锁内日期，不在错误页另查。
+diff --git a/loans/commands.py b/loans/commands.py
+index b28295f..cd32988 100644
+--- a/loans/commands.py
++++ b/loans/commands.py
+@@ -3,6 +3,7 @@ from datetime import timedelta
+ from accounts.clock import beijing_time
+ from catalog.models import BookCopy
+ from students.models import Student
++from students.policies import borrow_eligibility
+ from library_core.commands import Mutation
+ from library_core.errors import DomainError, invalid
+ from library_core.serialization import MAX_ID
+@@ -44,11 +45,12 @@ class Borrow:
+         if copy.condition != 'GOOD' or Loan.objects.using('default').filter(copy=copy, status='ACTIVE').exists():
+             raise DomainError('COPY_UNAVAILABLE', '此实体册当前不可借。', status=409)
+         today = beijing_time(identity.occurred_at).date()
+-        active = Loan.objects.using('default').filter(student=student, status='ACTIVE')
+-        if active.filter(due_on__lt=today).exists():
+-            raise DomainError('OVERDUE_BLOCKED', '学生有当前逾期借阅。', status=409)
+-        if active.count() >= 2:
+-            raise DomainError('LIMIT_REACHED', '学生已借满两册。', status=409)
++        active = list(Loan.objects.using('default').filter(student=student, status='ACTIVE')
++                      .values('status', 'due_on'))
++        eligibility = borrow_eligibility(active, today)
++        if eligibility['borrow_block_code']:
++            raise DomainError(eligibility['borrow_block_code'],
++                              eligibility['borrow_eligibility_message'], status=409)
+         loan = Loan.objects.using('default').create(copy=copy, student=student,
+             borrowed_on=today, due_on=today + timedelta(days=14))
+         copy.version += 1
+diff --git a/students/policies.py b/students/policies.py
+index d9493ee..395643f 100644
+--- a/students/policies.py
++++ b/students/policies.py
+@@ -62,12 +62,28 @@ def loan_projection_source(student_ids, today):
+                 .values('student_id', 'status', 'due_on'))
+ 
+ 
++def borrow_eligibility(loans, today):
++    dates = sorted(loan['due_on'] for loan in loans if loan['status'] == 'ACTIVE')
++    overdue = [day.isoformat() for day in dates if day < today]
++    code = 'OVERDUE_BLOCKED' if overdue else ('LIMIT_REACHED' if len(dates) >= 2 else None)
++    if overdue:
++        message = '当前逾期阻断借出；逾期到期日：' + '、'.join(overdue) + '。请先处理逾期。'
++    elif code:
++        message = '借阅额度已满，上限两册。请先释放额度。'
++    else:
++        message = '当前可借，借阅上限两册。'
++    return {'active_due_dates': [day.isoformat() for day in dates],
++            'overdue_due_dates': overdue, 'borrow_block_code': code,
++            'borrow_eligibility_message': message}
++
++
+ def project_student(student, loans, today):
+     active = [loan for loan in loans if loan['student_id'] == student.pk and loan['status'] == 'ACTIVE']
+     return {'student_id': student.pk, 'class_name': student.class_name,
+             'student_no': student.student_no, 'name': student.name, 'version': student.version,
+             'active_loan_count': len(active),
+-            'has_overdue': any(loan['due_on'] < today for loan in active)}
++            'has_overdue': any(loan['due_on'] < today for loan in active),
++            **borrow_eligibility(active, today)}
+ 
+ 
+ def list_students(filters, account, instant, beijing_today):
+diff --git a/students/tests/test_services.py b/students/tests/test_services.py
+index e8860ce..53c7cc8 100644
+--- a/students/tests/test_services.py
++++ b/students/tests/test_services.py
+@@ -117,7 +117,7 @@ class StudentServicesTests(TransactionTestCase):
+         result = query('students', {}, self.account)
+         self.assertEqual(set(result), {'as_of', 'today', 'items', 'total', 'page', 'page_size'})
+         self.assertEqual([i['student_id'] for i in result['items']], [s.pk for s in reversed(students[:3])])
+-        self.assertEqual(set(result['items'][0]), {'student_id', 'class_name', 'student_no', 'name', 'version', 'active_loan_count', 'has_overdue'})
++        self.assertEqual(set(result['items'][0]), {'student_id', 'class_name', 'student_no', 'name', 'version', 'active_loan_count', 'has_overdue', 'active_due_dates', 'overdue_due_dates', 'borrow_block_code', 'borrow_eligibility_message'})
+         self.assertTrue(all(i['active_loan_count'] == 0 and i['has_overdue'] is False for i in result['items']))
+         self.assertEqual(query('students', {'class_name':' 一班 ','student_no':'007','name':'%'}, self.account)['total'], 1)
+         self.assertEqual(query('students', {'name':'%'}, self.account)['total'], 2)
+diff --git a/templates/loans/confirm.html b/templates/loans/confirm.html
+index 874a622..586c097 100644
+--- a/templates/loans/confirm.html
++++ b/templates/loans/confirm.html
+@@ -2,6 +2,7 @@
+ {% block content %}<h1>确认借出</h1>
+ <p>{{ snapshot.copy.title }} · 册号 {{ snapshot.copy.copy_code }} · 册况：{{ copy_condition }} · {% if snapshot.copy.is_available %}可借{% else %}当前不可借{% endif %}{% for reason in copy_reasons %} · {{ reason }}{% endfor %}</p>
+ <p>{{ snapshot.student.name }} · {{ snapshot.student.class_name }} · 学号 {{ snapshot.student.student_no }} · 当前在借 {{ snapshot.student.active_loan_count }} · {% if snapshot.student.has_overdue %}有逾期{% else %}无逾期{% endif %}</p>
++<p> · {{ snapshot.student.borrow_eligibility_message }} · 活动借阅到期日：{% for day in snapshot.student.active_due_dates %}{{ day }}{% if not forloop.last %}、{% endif %}{% empty %}无{% endfor %}</p>
+ <p>预计借出日 {{ snapshot.today }}，预计到期日 {{ estimated_due }}。实际日期以服务端办理日及成功收据为准；提交时重新核验资格。</p>
+ <p>截至 {{ display_time }}（北京时间）</p>
+ <form method="post" action="{% url 'loans' %}">{% csrf_token %}
+diff --git a/templates/loans/select.html b/templates/loans/select.html
+index 2b207dd..1d74e78 100644
+--- a/templates/loans/select.html
++++ b/templates/loans/select.html
+@@ -14,7 +14,7 @@
+ <p>共 {{ listing.total }} 项 · 第 {{ listing.page }} 页 · 截至 {{ display_time }}（北京时间） · 北京日期 {{ listing.today }}</p>
+ <ul>{% for item in items %}<li>
+ {% if select_students %}{{ item.record.name }} · {{ item.record.class_name }} · {{ item.record.student_no }} · 在借 {{ item.record.active_loan_count }} · {% if item.record.has_overdue %}有逾期{% else %}无逾期{% endif %}
+-{% else %}{{ item.record.title }} · {{ item.record.copy_code }} · 册况：{{ item.condition_label }} · {% if item.record.is_available %}可借{% else %}不可借{% endif %}{% for reason in item.reason_labels %} · {{ reason }}{% endfor %}{% endif %}
++ · {{ item.record.borrow_eligibility_message }} · 活动借阅到期日：{% for day in item.record.active_due_dates %}{{ day }}{% if not forloop.last %}、{% endif %}{% empty %}无{% endfor %}{% else %}{{ item.record.title }} · {{ item.record.copy_code }} · 册况：{{ item.condition_label }} · {% if item.record.is_available %}可借{% else %}不可借{% endif %}{% for reason in item.reason_labels %} · {{ reason }}{% endfor %}{% endif %}
+ <a href="{{ item.url }}">选择并继续</a></li>{% empty %}<li>没有符合条件的有效资料。</li>{% endfor %}</ul>
+ <nav>{% if previous_url %}<a href="{{ previous_url }}">上一页</a>{% endif %} {% if next_url %}<a href="{{ next_url }}">下一页</a>{% endif %}</nav>
+ {% endblock %}
+diff --git a/_bmad-output/implementation-artifacts/spec-2-2-borrow-eligibility-reasons.md b/_bmad-output/implementation-artifacts/spec-2-2-borrow-eligibility-reasons.md
+new file mode 100644
+index 0000000..9aac12e
+--- /dev/null
++++ b/_bmad-output/implementation-artifacts/spec-2-2-borrow-eligibility-reasons.md
+@@ -0,0 +1,83 @@
++---
++title: 'Story 2.2 看懂借阅资格拒绝原因'
++type: 'feature'
++created: '2026-12-12'
++status: 'in-review'
++baseline_commit: 'b308f881c9f0688a785376e0fbae3b48ff8b95ae'
++route: 'dispatch'
++review_loop_iteration: 0
++story_key: '2-2-看懂借阅资格拒绝原因'
++context: ['_bmad-output/implementation-artifacts/epic-2-context.md']
++---
++
++<frozen-after-approval reason="人工批准后冻结">
++
++## Intent
++
++管理员在借出前及借出被拒时能看懂学生资格：区分额度已满和当前逾期，看到相关到期日，知道须先处理逾期或释放额度。复用Story 2.1借出流程及统一execute/query，不新增独立写入口。
++
++## Boundaries & Constraints
++
++始终从ACTIVE借阅推导资格，最多两笔；到期日早于服务端北京时间今天才逾期。查询沿用同一只读快照及时间，提交仍在IMMEDIATE写事务中读取最新资格；旧页面不作为授权依据。保留既有版本冲突优先级，同步满额与逾期时优先解释逾期。所有入口先鉴权，拒绝不得改变任何业务状态、版本、审计或成功收据。
++
++不实现续借、归还、遗失或撤销，不迁移或修改演示库，不提交或推送。自动验证及内置评审后等待人工验收，不提前标done。
++
++## I/O & Edge-Case Matrix
++
++| 场景 | 输入或状态 | 预期与错误处理 |
++| --- | --- | --- |
++| 满额 | 两笔ACTIVE且无逾期，再借完好可借册 | 409 LIMIT_REACHED，中文明确额度已满、上限两册 |
++| 逾期 | ACTIVE到期日早于北京今天 | 409 OVERDUE_BLOCKED，中文解释当前逾期阻断并列相关到期日 |
++| 同时阻断 | 两笔ACTIVE且至少一笔逾期 | 保持逾期优先，预览仍说明实际在借数量 |
++| 到期边界 | 今天到期、其他条件满足 | 不判逾期，尚有额度时可成功借出；次日阻断 |
++| 旧页面 | 预览后其他窗口改变借阅及版本 | STALE_VERSION先要求刷新；最新版本下仍由写核心拒绝不合格借阅 |
++| 已结束记录 | RETURNED、LOST、VOIDED且日期已过 | 不计额度或当前逾期，不列为阻断日期 |
++| 身份失效 | 匿名或退出后请求预览、提交、失败详情 | 转登录或统一鉴权失败，无学生、借阅、日期泄露 |
++| 无副作用 | 资格拒绝或只读预览 | 学生、册、借阅、版本、操作及收据均不变 |
++
++</frozen-after-approval>
++
++## Code Map
++
++- `loans/commands.py`：Borrow.apply已有版本、册况、逾期、额度顺序；补齐拒绝解释，复用锁后identity.occurred_at，不在错误页另查数据库拼接旧事实。
++- `students/policies.py`：loan_projection_source及project_student已有ACTIVE数量和has_overdue，可扩展物化的到期日及资格解释；保持既有字段兼容。
++- `loans/queries.py`：borrow_form复用学生投影，与册、版本共用query快照。
++- `loans/views.py`、`templates/loans/{select,confirm,error}.html`：现有鉴权、中文错误码显示、原号重试和版本提示，复用这些入口展示解释。
++- `library_core/`及TEAM-CONTRACT：统一时间、只读连接、事务、错误与幂等边界，不另造资格计数器。
++
++## Tasks & Acceptance
++
++- [x] `_bmad-output/planning-artifacts/architecture/architecture-Library-Management-2026-12-09/TEAM-CONTRACT.md`：先记录新增只读投影字段及语义，保留原字段与写协议。
++- [x] `students/policies.py`、`loans/commands.py`：统一资格解释的日期和优先级，读写各自在现有快照内获取事实，生成中文原因与ISO到期日期。
++- [x] `templates/loans/{select,confirm,error}.html`、`loans/views.py`：预览明确额度、逾期相关日期；提交拒绝明确原因，版本冲突提示刷新；保留鉴权、转义及保号恢复。
++- [x] `loans/tests/`及受影响学生测试：验证矩阵，覆盖真实HTTP、写核心、北京跨日、多笔逾期、已结束过滤及无副作用。
++- [x] `_bmad-output/implementation-artifacts/story-2-2-verification.md`、本规格、`sprint-status.yaml`：保存命令、结果、六项AC映射及人工验收步骤。
++
++验收：Given两笔活动借阅，When再借，Then页面明确LIMIT_REACHED（AC1）。Given当前逾期，When再借，Then显示OVERDUE_BLOCKED和相关到期日且状态不变（AC2）。Given今天到期且其他条件满足，When借出，Then成功（AC3）。Given旧页面后状态变化，When提交，Then服务端拒绝不合格请求（AC4）。Given未登录或会话失效，When请求资格或失败详情，Then不泄露敏感资料（AC5）。Given资格拒绝，When比较前后数据库，Then全部业务、版本、日志和收据不变（AC6）。
++
++## Implementation Notes
++
++用户批准后完成实现及三路评审修正。复用既有views/error模板，无需新增查询或迁移。最终171项全套测试通过（141.800秒），配置及迁移漂移检查通过；人工尚未验收，保留in-review，未提交推送。
++
++## Spec Change Log
++
++## Review Triage Log
++
++| 来源 | 判定 | 证据及处理 |
++| --- | --- | --- |
++| blind-1 完整副作用断言 | medium / patch | 原state只计数和版本，已补所有业务/审计/收据模型完整字段前后对比。 |
++| blind-2 结束记录仅纯函数覆盖 | false | 原test_ended_past_due_loans_do_not_consume_quota_or_current_overdue已持久化三种结束记录，真实query和借出均验证不占额度及不逾期。 |
++| blind-3 次日写核心覆盖 | medium / patch | 已补北京午夜后真实写核心OVERDUE_BLOCKED及完整无副作用断言；保留原到期当天成功测试。 |
++| blind-4 交付证据缺失 | low | 属交付阶段未完成记录，当前补交付文件；不作为回退业务设计发现。 |
++| blind-5 实施记录未填写 | low | 属当前交付记录同步，按实际完成情况填充，不修改冻结意图。 |
++| gap-1 排序重复契约未覆盖 | medium / patch | 已补真实borrow_form和确认页倒序输入、重复日期与完整数组/展示顺序断言。 |
++
++edge-case-hunter最终返回空发现；初始两个评审因隔离临时路径不可读而未执行，改用共享差异后全部重新完成，无遗漏评审层。无延期项。
++
++
++## Verification
++
++用`.venv/Scripts/python.exe`执行`manage.py check`、`manage.py makemigrations --check --dry-run`及`manage.py test --verbosity 2`，验证新矩阵与原有回归。人工检查选择、确认、拒绝页的中文原因和日期、退出后的访问限制；未执行的检查如实标明。
++
++
++
+diff --git a/_bmad-output/implementation-artifacts/story-2-2-verification.md b/_bmad-output/implementation-artifacts/story-2-2-verification.md
+new file mode 100644
+index 0000000..5ff7a2c
+--- /dev/null
++++ b/_bmad-output/implementation-artifacts/story-2-2-verification.md
+@@ -0,0 +1,32 @@
++# Story 2.2 验证与人工交接
++
++实现：共用纯资格解释函数，从各自现有快照的ACTIVE记录推导额度与逾期。选择、确认页显示中文原因和活动到期日；提交拒绝带出锁内到期日。版本、鉴权、事务和原号恢复沿用原入口。
++
++## 自动验收映射
++
++| 条件 | 实际测试 |
++| --- | --- |
++| AC1 满额明确原因 | test_other_window_fills_limit_old_form_then_fresh_form_refused、test_real_preview_pages_and_expired_identity_hide_dates |
++| AC2 逾期及日期 | test_multiple_overdue_preview_and_http_refusal_match_without_writes |
++| AC3 到期当天可借 | test_conditions_active_limit_overdue_and_due_today；test_write_core_blocks_after_next_beijing_midnight验证次日拒绝 |
++| AC4 旧页面复核 | test_other_window_fills_limit_old_form_then_fresh_form_refused |
++| AC5 身份失效不泄露 | test_real_preview_pages_and_expired_identity_hide_dates |
++| AC6 拒绝无副作用 | EligibilityTests.state比较册、学生、借阅、Operation、OperationResource、RequestReceipt全部字段；各拒绝用例核对 |
++| 结束记录过滤 | test_ended_past_due_loans_do_not_consume_quota_or_current_overdue |
++| 日期排序重复 | test_real_projection_and_confirmation_sort_dates_and_keep_duplicates |
++
++命令使用`.venv/Scripts/python.exe`：`manage.py check`通过，`manage.py makemigrations --check --dry-run`无变化。首轮167项因旧学生投影字段集合断言失败；同步新增合同字段后169项完整通过（146.150秒）。评审补充测试后最终结果另见本文件末尾，原始输出见[最终验证](story-2-2-final-verification.txt)。未把首轮失败记为通过。
++
++内置三路评审：blind、edge、verification-gap均完成；完整字段无副作用、次日写核心、排序重复测试已补；结束记录已有真实ORM回归，核实拒绝该重复发现。无延期项。
++
++## 人工验收步骤（尚未执行）
++
++1. 登录，在借出流程选择有两笔未逾期活动借阅的学生，确认选择/确认页显示额度已满及上限两册；提交显示LIMIT_REACHED。
++2. 选择有当前逾期的学生，确认页面和提交失败显示OVERDUE_BLOCKED中文原因与每笔相关到期日。
++3. 在临时测试数据中确认今天到期不算逾期、尚有额度可借；次日阻断。
++4. 两窗口打开同一学生，另一窗口先借满；旧窗口提交须要求刷新，刷新后再提交显示满额。
++5. 退出，再访问带学生及册编号的选择/确认URL或提交，须回到登录且无资料泄露。
++
++演示库未迁移或修改，无新增迁移，未提交或推送。人工确认前规格in-review、冲刺review；后续故事保持backlog。
++
++最终独立回归：171项全部通过，141.800秒，无跳过。配置及迁移漂移检查均通过。
+diff --git a/loans/tests/test_eligibility.py b/loans/tests/test_eligibility.py
+new file mode 100644
+index 0000000..5fbe20b
+--- /dev/null
++++ b/loans/tests/test_eligibility.py
+@@ -0,0 +1,139 @@
++from datetime import date, datetime, timezone
++from unittest.mock import patch
++from django.test import TransactionTestCase
++from loans.tests.test_borrow import BorrowFixture
++from library_core.queries import query
++from library_core.errors import DomainError
++from students.policies import borrow_eligibility
++
++
++class EligibilityTests(BorrowFixture, TransactionTestCase):
++    def state(self):
++        from catalog.models import BookCopy
++        from students.models import Student
++        from loans.models import Loan
++        from library_core.models import Operation, OperationResource, RequestReceipt
++        return {model._meta.label: list(model.objects.order_by('pk').values())
++                for model in (Student, BookCopy, Loan, Operation, OperationResource, RequestReceipt)}
++
++    def test_multiple_overdue_preview_and_http_refusal_match_without_writes(self):
++        self.existing(date(2026, 12, 10))
++        self.existing(date(2026, 12, 11))
++        instant = datetime(2026, 12, 11, 16, tzinfo=timezone.utc)
++        before = self.state()
++        with patch('library_core.queries.server_now', return_value=instant):
++            student = query('borrow_form', self.payload, self.account)['student']
++        self.assertEqual(student['active_loan_count'], 2)
++        self.assertEqual(student['overdue_due_dates'], ['2026-12-10', '2026-12-11'])
++        self.client.force_login(self.account)
++        with patch('library_core.commands.server_now', return_value=instant):
++            with self.assertRaises(DomainError) as raised:
++                self.borrow()
++            response = self.client.post('/loans', dict(self.payload, operator_id=self.operator.pk,
++                request_id=self.context.request_id, expected_versions=__import__('json').dumps(self.versions())))
++        self.assertEqual(raised.exception.message, student['borrow_eligibility_message'])
++        self.assertEqual(response.status_code, 409)
++        self.assertContains(response, '2026-12-10', status_code=409)
++        self.assertContains(response, '2026-12-11', status_code=409)
++        self.assertEqual(before, self.state())
++
++    def test_active_filter_today_boundary_and_limit(self):
++        facts = [{'status': status, 'due_on': date(2026,12,1)}
++                 for status in ('RETURNED','LOST','VOIDED')]
++        facts.append({'status':'ACTIVE','due_on':date(2026,12,12)})
++        result = borrow_eligibility(facts,date(2026,12,12))
++        self.assertIsNone(result['borrow_block_code'])
++        self.assertEqual(result['active_due_dates'],['2026-12-12'])
++        self.assertEqual(borrow_eligibility(facts,date(2026,12,13))['borrow_block_code'],'OVERDUE_BLOCKED')
++        facts.append({'status':'ACTIVE','due_on':date(2026,12,13)})
++        result = borrow_eligibility(facts,date(2026,12,12))
++        self.assertEqual(result['borrow_block_code'],'LIMIT_REACHED')
++        self.assertIn('上限两册',result['borrow_eligibility_message'])
++
++    def test_real_preview_pages_and_expired_identity_hide_dates(self):
++        self.existing(date(2026,12,10))
++        self.existing(date(2026,12,11))
++        self.client.force_login(self.account)
++        instant = datetime(2026,12,12,1,tzinfo=timezone.utc)
++        with patch('library_core.queries.server_now',return_value=instant):
++            for params in ({'copy_id':self.copy.pk}, self.payload):
++                response = self.client.get('/loans',params)
++                self.assertContains(response,'当前逾期阻断')
++                self.assertContains(response,'2026-12-10')
++                self.assertContains(response,'2026-12-11')
++            from loans.models import Loan
++            Loan.objects.update(due_on=date(2026,12,20))
++            for params in ({'copy_id':self.copy.pk}, self.payload):
++                self.assertContains(self.client.get('/loans',params),'额度已满，上限两册')
++        self.client.post('/logout')
++        from django.test import Client
++        for client in (self.client, Client()):
++            for response in (client.get('/loans',self.payload),
++                             client.get('/loans',{'copy_id':self.copy.pk}),
++                             client.post('/loans',self.payload)):
++                self.assertEqual(response.status_code,302)
++                for sensitive in ('模拟学生','2026-12-10','2026-12-20'):
++                    self.assertNotIn(sensitive,response.content.decode())
++
++    def test_other_window_fills_limit_old_form_then_fresh_form_refused(self):
++        import json
++        from uuid import uuid4
++        from dataclasses import replace
++        from accounts.tests.test_auth import FormParser
++        from catalog.models import BookCopy
++        self.existing(date(2099,1,1))
++        self.client.force_login(self.account)
++        preview = self.client.get('/loans',self.payload)
++        parser = FormParser()
++        parser.feed(preview.content.decode())
++        old = dict(parser.forms[0]['hidden'],operator_id=str(self.operator.pk))
++        other = BookCopy.objects.create(copy_code='other-window',title='另一窗口',author='模拟')
++        self.borrow({'copy_id':other.pk,'student_id':self.student.pk},
++            replace(self.context,request_id=str(uuid4()),
++                    expected_versions={f'COPY:{other.pk}':other.version,
++                                       f'STUDENT:{self.student.pk}':self.student.version}))
++        before = self.state()
++        stale = self.client.post('/loans',old)
++        self.assertContains(stale,'STALE_VERSION',status_code=409)
++        self.assertContains(stale,'刷新',status_code=409)
++        self.assertEqual(before,self.state())
++        refreshed = self.client.get('/loans',self.payload)
++        parser = FormParser()
++        parser.feed(refreshed.content.decode())
++        fresh = dict(parser.forms[0]['hidden'],operator_id=str(self.operator.pk))
++        self.assertEqual(json.loads(fresh['expected_versions']),self.versions())
++        refused = self.client.post('/loans',fresh)
++        self.assertContains(refused,'LIMIT_REACHED',status_code=409)
++        self.assertContains(refused,'上限两册',status_code=409)
++        self.assertEqual(before,self.state())
++
++    def test_real_projection_and_confirmation_sort_dates_and_keep_duplicates(self):
++        import re
++        for day in (11, 10, 10):
++            self.existing(date(2026,12,day))
++        expected = ['2026-12-10','2026-12-10','2026-12-11']
++        instant = datetime(2026,12,12,1,tzinfo=timezone.utc)
++        self.client.force_login(self.account)
++        before = self.state()
++        with patch('library_core.queries.server_now',return_value=instant):
++            student = query('borrow_form',self.payload,self.account)['student']
++            response = self.client.get('/loans',self.payload)
++        self.assertEqual(student['active_due_dates'],expected)
++        self.assertEqual(student['overdue_due_dates'],expected)
++        self.assertEqual(response.status_code,200)
++        html = response.content.decode()
++        for section in ('逾期到期日：','活动借阅到期日：'):
++            text = html.split(section,1)[1].split('</p>',1)[0]
++            self.assertEqual(re.findall(r'2026-12-\d{2}',text)[:3],expected)
++        self.assertEqual(before,self.state())
++
++    def test_write_core_blocks_after_next_beijing_midnight(self):
++        self.existing(date(2026,12,12))
++        before = self.state()
++        with patch('library_core.commands.server_now',
++                   return_value=datetime(2026,12,12,16,tzinfo=timezone.utc)):
++            with self.assertRaises(DomainError) as raised:
++                self.borrow()
++        self.assertEqual(raised.exception.code,'OVERDUE_BLOCKED')
++        self.assertIn('2026-12-12',raised.exception.message)
++        self.assertEqual(before,self.state())

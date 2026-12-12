@@ -3,6 +3,7 @@ from datetime import timedelta
 from accounts.clock import beijing_time
 from catalog.models import BookCopy
 from students.models import Student
+from students.policies import borrow_eligibility
 from library_core.commands import Mutation
 from library_core.errors import DomainError, invalid
 from library_core.serialization import MAX_ID
@@ -44,11 +45,12 @@ class Borrow:
         if copy.condition != 'GOOD' or Loan.objects.using('default').filter(copy=copy, status='ACTIVE').exists():
             raise DomainError('COPY_UNAVAILABLE', '此实体册当前不可借。', status=409)
         today = beijing_time(identity.occurred_at).date()
-        active = Loan.objects.using('default').filter(student=student, status='ACTIVE')
-        if active.filter(due_on__lt=today).exists():
-            raise DomainError('OVERDUE_BLOCKED', '学生有当前逾期借阅。', status=409)
-        if active.count() >= 2:
-            raise DomainError('LIMIT_REACHED', '学生已借满两册。', status=409)
+        active = list(Loan.objects.using('default').filter(student=student, status='ACTIVE')
+                      .values('status', 'due_on'))
+        eligibility = borrow_eligibility(active, today)
+        if eligibility['borrow_block_code']:
+            raise DomainError(eligibility['borrow_block_code'],
+                              eligibility['borrow_eligibility_message'], status=409)
         loan = Loan.objects.using('default').create(copy=copy, student=student,
             borrowed_on=today, due_on=today + timedelta(days=14))
         copy.version += 1

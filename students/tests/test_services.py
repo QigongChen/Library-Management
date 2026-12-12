@@ -117,7 +117,7 @@ class StudentServicesTests(TransactionTestCase):
         result = query('students', {}, self.account)
         self.assertEqual(set(result), {'as_of', 'today', 'items', 'total', 'page', 'page_size'})
         self.assertEqual([i['student_id'] for i in result['items']], [s.pk for s in reversed(students[:3])])
-        self.assertEqual(set(result['items'][0]), {'student_id', 'class_name', 'student_no', 'name', 'version', 'active_loan_count', 'has_overdue'})
+        self.assertEqual(set(result['items'][0]), {'student_id', 'class_name', 'student_no', 'name', 'version', 'active_loan_count', 'has_overdue', 'active_due_dates', 'overdue_due_dates', 'borrow_block_code', 'borrow_eligibility_message'})
         self.assertTrue(all(i['active_loan_count'] == 0 and i['has_overdue'] is False for i in result['items']))
         self.assertEqual(query('students', {'class_name':' 一班 ','student_no':'007','name':'%'}, self.account)['total'], 1)
         self.assertEqual(query('students', {'name':'%'}, self.account)['total'], 2)

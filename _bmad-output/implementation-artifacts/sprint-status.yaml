@@ -20,7 +20,7 @@ development_status:
 
   epic-2: in-progress
   2-1-借出可借实体册: done
-  2-2-看懂借阅资格拒绝原因: backlog
+  2-2-看懂借阅资格拒绝原因: done
   2-3-按规则续借一次: backlog
   2-4-归还图书并登记破损修复: backlog
   2-5-登记遗失并结束借阅: backlog
@@ -45,3 +45,5 @@ story_location: _bmad-output/implementation-artifacts
 # 后续：2026-12-11用户明确确认Story1.4主项目人工验收通过，转done；E1四张故事均done，epic-1转done。回顾仍optional，E2～E4保持backlog。
 # 后续：2026-12-12完成Story2.1实现与内置评审修正，父流程165项测试通过；2.1置review等待用户人工验收，E2为in-progress，其余未实施故事保持backlog。
 # 后续：2026-12-12用户明确确认Story2.1主项目人工验收通过，2.1转done；E2完成1/5，保持in-progress，2.2～2.5未开始。本次仅更新记录，不重跑测试。
+
+# 后续：2026-12-12用户确认Story2.2人工验收完成，规格和冲刺转done；E2完成2/5，保持in-progress，2.3～2.5保持backlog。本次仅同步记录。

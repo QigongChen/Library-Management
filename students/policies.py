@@ -62,12 +62,28 @@ def loan_projection_source(student_ids, today):
                 .values('student_id', 'status', 'due_on'))
 
 
+def borrow_eligibility(loans, today):
+    dates = sorted(loan['due_on'] for loan in loans if loan['status'] == 'ACTIVE')
+    overdue = [day.isoformat() for day in dates if day < today]
+    code = 'OVERDUE_BLOCKED' if overdue else ('LIMIT_REACHED' if len(dates) >= 2 else None)
+    if overdue:
+        message = '当前逾期阻断借出；逾期到期日：' + '、'.join(overdue) + '。请先处理逾期。'
+    elif code:
+        message = '借阅额度已满，上限两册。请先释放额度。'
+    else:
+        message = '当前可借，借阅上限两册。'
+    return {'active_due_dates': [day.isoformat() for day in dates],
+            'overdue_due_dates': overdue, 'borrow_block_code': code,
+            'borrow_eligibility_message': message}
+
+
 def project_student(student, loans, today):
     active = [loan for loan in loans if loan['student_id'] == student.pk and loan['status'] == 'ACTIVE']
     return {'student_id': student.pk, 'class_name': student.class_name,
             'student_no': student.student_no, 'name': student.name, 'version': student.version,
             'active_loan_count': len(active),
-            'has_overdue': any(loan['due_on'] < today for loan in active)}
+            'has_overdue': any(loan['due_on'] < today for loan in active),
+            **borrow_eligibility(active, today)}
 
 
 def list_students(filters, account, instant, beijing_today):

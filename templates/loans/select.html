@@ -14,7 +14,7 @@
 <p>共 {{ listing.total }} 项 · 第 {{ listing.page }} 页 · 截至 {{ display_time }}（北京时间） · 北京日期 {{ listing.today }}</p>
 <ul>{% for item in items %}<li>
 {% if select_students %}{{ item.record.name }} · {{ item.record.class_name }} · {{ item.record.student_no }} · 在借 {{ item.record.active_loan_count }} · {% if item.record.has_overdue %}有逾期{% else %}无逾期{% endif %}
-{% else %}{{ item.record.title }} · {{ item.record.copy_code }} · 册况：{{ item.condition_label }} · {% if item.record.is_available %}可借{% else %}不可借{% endif %}{% for reason in item.reason_labels %} · {{ reason }}{% endfor %}{% endif %}
+ · {{ item.record.borrow_eligibility_message }} · 活动借阅到期日：{% for day in item.record.active_due_dates %}{{ day }}{% if not forloop.last %}、{% endif %}{% empty %}无{% endfor %}{% else %}{{ item.record.title }} · {{ item.record.copy_code }} · 册况：{{ item.condition_label }} · {% if item.record.is_available %}可借{% else %}不可借{% endif %}{% for reason in item.reason_labels %} · {{ reason }}{% endfor %}{% endif %}
 <a href="{{ item.url }}">选择并继续</a></li>{% empty %}<li>没有符合条件的有效资料。</li>{% endfor %}</ul>
 <nav>{% if previous_url %}<a href="{{ previous_url }}">上一页</a>{% endif %} {% if next_url %}<a href="{{ next_url }}">下一页</a>{% endif %}</nav>
 {% endblock %}

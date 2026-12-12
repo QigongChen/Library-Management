@@ -2,6 +2,7 @@
 {% block content %}<h1>确认借出</h1>
 <p>{{ snapshot.copy.title }} · 册号 {{ snapshot.copy.copy_code }} · 册况：{{ copy_condition }} · {% if snapshot.copy.is_available %}可借{% else %}当前不可借{% endif %}{% for reason in copy_reasons %} · {{ reason }}{% endfor %}</p>
 <p>{{ snapshot.student.name }} · {{ snapshot.student.class_name }} · 学号 {{ snapshot.student.student_no }} · 当前在借 {{ snapshot.student.active_loan_count }} · {% if snapshot.student.has_overdue %}有逾期{% else %}无逾期{% endif %}</p>
+<p> · {{ snapshot.student.borrow_eligibility_message }} · 活动借阅到期日：{% for day in snapshot.student.active_due_dates %}{{ day }}{% if not forloop.last %}、{% endif %}{% empty %}无{% endfor %}</p>
 <p>预计借出日 {{ snapshot.today }}，预计到期日 {{ estimated_due }}。实际日期以服务端办理日及成功收据为准；提交时重新核验资格。</p>
 <p>截至 {{ display_time }}（北京时间）</p>
 <form method="post" action="{% url 'loans' %}">{% csrf_token %}
