@@ -118,7 +118,6 @@ def _execute(command_name, payload, context):
     # Own a deep copy: policy normalization cannot alter the request digest/input.
     original = loads_object(dumps(payload))
     policy = COMMAND_POLICIES[command_name]
-    prepared = policy.validate(loads_object(dumps(original)))
     digest = hashlib.sha256(dumps({'command_name': command_name, 'payload': original,
         'operator_id': int(context.operator_id), 'expected_versions': versions}).encode('utf-8')).hexdigest()
     connection = connections['default']
@@ -133,6 +132,9 @@ def _execute(command_name, payload, context):
             if receipt.payload_hash != digest:
                 raise DomainError('IDEMPOTENCY_CONFLICT', '请求号已用于不同内容。', status=409)
             return _stored_object(receipt.result_json)
+        # Successful historical requests retain their receipts even when new
+        # registrations adopt stricter input rules. Validate only new work.
+        prepared = policy.validate(loads_object(dumps(original)))
         mutation = policy.apply(prepared, versions, identity)
         _validate_mutation(mutation)
         operation = Operation.objects.using('default').create(
