@@ -41,6 +41,8 @@ class FormParser(HTMLParser):
 class AuthenticationTests(TransactionTestCase):
     # File databases really close on response.close(); do not hold a TestCase
     # outer transaction across the static FileResponse's request_finished.
+    # 首页自 4.2 起通过 query 读取 read 快照统计，因此需要声明 read 库。
+    databases = {'default', 'read'}
     def setUp(self):
         self.account = get_user_model().objects.create_user('shared', password=PASSWORD)
         self.client = Client(enforce_csrf_checks=True)

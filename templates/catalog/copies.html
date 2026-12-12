@@ -34,12 +34,13 @@
   </form>
   <p>共 {{ listing.total }} 册 · 第 {{ listing.page }} 页 · 截至 {{ display_time }}（北京时间）</p>
   <div class="table-scroll"><table>
-    <thead><tr><th>册号</th><th>书名</th><th>作者</th><th>册况</th><th>可借情况</th></tr></thead>
+    <thead><tr><th>册号</th><th>书名</th><th>作者</th><th>册况</th><th>可借情况</th><th>操作</th></tr></thead>
     <tbody>{% for copy in listing.items %}<tr>
       <td>{{ copy.copy_code }}</td><td>{{ copy.title }}</td><td>{{ copy.author }}</td>
       <td>{% if copy.condition == 'GOOD' %}完好{% elif copy.condition == 'DAMAGED' %}破损{% else %}遗失{% endif %}</td>
       <td>{% if copy.is_available %}可借{% else %}{% for reason in copy.unavailable_reasons %}{% if reason == 'LOST' %}遗失{% elif reason == 'DAMAGED' %}破损{% else %}在借{% endif %}{% if not forloop.last %}、{% endif %}{% endfor %}，不可借{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="5">未找到符合条件的实体册。</td></tr>{% endfor %}</tbody>
+      <td>{% if copy.condition == 'DAMAGED' and not copy.current_loan_id %}<a href="{% url 'copy-repair' copy.copy_id %}">登记修复</a>{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="6">未找到符合条件的实体册。</td></tr>{% endfor %}</tbody>
   </table></div>
   <nav>{% if previous_url %}<a href="{{ previous_url }}">上一页</a>{% endif %} {% if next_url %}<a href="{{ next_url }}">下一页</a>{% endif %}</nav>
 </section>

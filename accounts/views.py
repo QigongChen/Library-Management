@@ -1,9 +1,15 @@
+from datetime import datetime
+
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
-from django.contrib.auth.views import LoginView, LogoutView
+from django.contrib.auth.views import LoginView, LogoutView, redirect_to_login
 from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
+
+from library_core.errors import DomainError
+from library_core.queries import query
+from .clock import beijing_time
 from .guards import require_authenticated_account
 
 
@@ -32,4 +38,13 @@ class SharedLogoutView(LogoutView):
 @require_GET
 def home(request):
     require_authenticated_account(request.user)
-    return render(request, 'accounts/home.html')
+    try:
+        summary = query('dashboard', {}, request.user)
+    except DomainError as error:
+        if error.code == 'AUTH_REQUIRED':
+            return redirect_to_login(request.get_full_path())
+        return render(request, 'accounts/home.html', {'error': error}, status=error.status)
+    return render(request, 'accounts/home.html', {
+        'summary': summary,
+        'display_time': beijing_time(datetime.fromisoformat(summary['as_of'])).strftime('%Y-%m-%d %H:%M:%S'),
+    })

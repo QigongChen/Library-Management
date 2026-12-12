@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}当前逾期名单 · 班级图书角{% endblock %}
+{% block content %}
+<h1>当前逾期名单</h1>
+<p>请核对学生和图书后，按名单逐一人工提醒。</p>
+<p><a href="{% url 'home' %}">返回首页</a> · <a href="{% url 'overdue' %}">清空筛选</a></p>
+<form method="get" action="{% url 'overdue' %}" class="panel">
+  <label>班级（精确）<input name="class_name" maxlength="64" value="{{ filters.class_name }}"></label>
+  <label>学号（精确）<input name="student_no" maxlength="32" value="{{ filters.student_no }}"></label>
+  <label>姓名片段<input name="name" maxlength="100" value="{{ filters.name }}"></label>
+  <label>册号（精确）<input name="copy_code" maxlength="64" value="{{ filters.copy_code }}"></label>
+  <label>书名片段<input name="title" maxlength="200" value="{{ filters.title }}"></label>
+  <button type="submit">查询逾期名单</button>
+</form>
+{% if error %}
+  <p role="alert">{{ error.message }}（{{ error.code }}）</p>
+  {% for field,messages in error.field_errors.items %}<p role="alert">{{ field }}：{% for message in messages %}{{ message }} {% endfor %}</p>{% endfor %}
+{% else %}
+  <p>截至 {{ display_time }}（北京时间），业务日期 {{ listing.today }}。共 {{ listing.total }} 笔逾期借阅，第 {{ listing.page }} 页。</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th scope="col">借阅编号</th><th scope="col">班级</th><th scope="col">学号</th><th scope="col">姓名</th><th scope="col">书名</th><th scope="col">册号</th><th scope="col">到期日</th><th scope="col">逾期天数</th></tr></thead>
+    <tbody>{% for item in listing.items %}<tr><td>{{ item.loan_id }}</td><td>{{ item.class_name }}</td><td>{{ item.student_no }}</td><td>{{ item.name }}</td><td>{{ item.title }}</td><td>{{ item.copy_code }}</td><td>{{ item.due_on }}</td><td>{{ item.overdue_days }} 天</td></tr>
+    {% empty %}<tr><td colspan="8">{% if listing.total %}本页暂无记录。<a href="{{ first_url }}">返回第一页</a>{% else %}暂无符合条件的当前逾期借阅。{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <nav aria-label="逾期名单分页">{% if previous_url %}<a href="{{ previous_url }}">上一页</a>{% endif %}{% if next_url %}<a href="{{ next_url }}">下一页</a>{% endif %}</nav>
+{% endif %}
+{% endblock %}

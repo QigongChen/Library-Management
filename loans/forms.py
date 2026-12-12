@@ -33,6 +33,7 @@ class BorrowForm(StudentForm):
         except DomainError as error:
             raise forms.ValidationError(error.message) from None
 
+
 class RenewForm(BorrowForm):
     copy_id = None
     student_id = None
@@ -40,3 +41,18 @@ class RenewForm(BorrowForm):
 
     def clean_loan_id(self):
         return self._id('loan_id')
+
+
+class MarkLostForm(RenewForm):
+    pass
+
+
+class ReturnForm(RenewForm):
+    return_condition = forms.ChoiceField(label='归还状况', choices=[
+        ('', '请选择归还状况'), ('GOOD', '完好'), ('DAMAGED', '破损')])
+    damage_note = forms.CharField(label='破损备注', required=False, strip=False,
+        widget=forms.Textarea(attrs={'rows': 3}), help_text='破损归还必填，去除首尾空白后最多1000字符。')
+
+
+class RepairForm(BorrowForm):
+    student_id = None
