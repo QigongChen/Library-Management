@@ -1,0 +1,141 @@
+{
+  "date": "2026-12-12",
+  "source": "用户在本聊天提供的14张截图与流程完成说明；图片原样复制，未裁剪或改写",
+  "tested_commit": "fb43b7d1b70f51ea782bbbe69d286ae52c266999",
+  "checkout_directory": "D:/Library-ColdStart",
+  "machine_id": "CS-01（仅本轮证据编号，未对应开发电脑A/B/C）",
+  "screenshots": [
+    {
+      "number": 1,
+      "file": "01-clone-and-commit.png",
+      "source_attachment_name": "919e36147c0419f6cf2c4a775535f329.png",
+      "caption": "重新克隆、CMD跨盘修正及提交号",
+      "sha256": "19d92d4b4cb2ea17b57503a96981dab6204ec352d27c560ccedd015740da6feb",
+      "width": 1310,
+      "height": 632
+    },
+    {
+      "number": 2,
+      "file": "02-environment-check.png",
+      "source_attachment_name": "79b0d5577dde095a4a425df099750820.png",
+      "caption": "解释器版本、依赖及系统检查",
+      "sha256": "3030fec7a8083e9c8fa6f515c95302a13160021c593cc4981f2f99b73942f712",
+      "width": 1487,
+      "height": 582
+    },
+    {
+      "number": 3,
+      "file": "03-migrations.png",
+      "source_attachment_name": "33afeb77019529ed070affcd48915b74.png",
+      "caption": "空库迁移全部完成",
+      "sha256": "3b52b4ebc587e33ee5fed29ce4e519dfd9ce7ed51c6e1204250703fc63091eda",
+      "width": 1472,
+      "height": 700
+    },
+    {
+      "number": 4,
+      "file": "04-account-created.png",
+      "source_attachment_name": "8564a1d0c6c03c7aaa18898405790466.png",
+      "caption": "交互创建共用普通账号，密码隐藏",
+      "sha256": "2b630591bc6d3cbfafd5fe2b13d56989b17eaf00e026b70c035d1e1c19e1aeb6",
+      "width": 1000,
+      "height": 145
+    },
+    {
+      "number": 5,
+      "file": "05-operator-and-server.png",
+      "source_attachment_name": "429b344b5874a16214d32af435d8e5c7.png",
+      "caption": "模拟管理员初始化及8002服务启动",
+      "sha256": "aeedb3b05279819bd4a5fae79899090ba282eb93ce9966e82ba55de7921699dc",
+      "width": 1472,
+      "height": 510
+    },
+    {
+      "number": 6,
+      "file": "06-initial-dashboard.png",
+      "source_attachment_name": "0d6885e71e9cc55a0ed5ec421432e4e9.png",
+      "caption": "已登录，初始四项统计均为0",
+      "sha256": "5bb8c2347b82fc569e7b75bc541245dca4a79ce2fcc979be027af5fc03c6243e",
+      "width": 1857,
+      "height": 866
+    },
+    {
+      "number": 7,
+      "file": "07-copy-receipt.png",
+      "source_attachment_name": "1c5995475bcea50f891949f1524e6bff.png",
+      "caption": "图书建档成功，操作1、实体册1",
+      "sha256": "bd45896cd132608015224b3fb3ce14cb1bf0ffc13ab17202e0c97953207c6079",
+      "width": 892,
+      "height": 411
+    },
+    {
+      "number": 8,
+      "file": "08-copy-query.png",
+      "source_attachment_name": "72819e75b853606833d77f91c243fa5e.png",
+      "caption": "册号009，软件工程管理，完好可借",
+      "sha256": "306dd0726d6e011ac83a39296918695b07be79708edced0f67c1aee6dd76fcda",
+      "width": 981,
+      "height": 458
+    },
+    {
+      "number": 9,
+      "file": "09-student-receipt.png",
+      "source_attachment_name": "378990be5644179cafbc1e6de34646f4.png",
+      "caption": "学生建档成功，操作2、学生1",
+      "sha256": "b6a53fc4a7a5d8770a10fbd8591e77b950bf34d8d5c326c99b1c421f5419da9f",
+      "width": 913,
+      "height": 395
+    },
+    {
+      "number": 10,
+      "file": "10-student-query.png",
+      "source_attachment_name": "a9edf175291ed3a7e81e461adbb9e823.png",
+      "caption": "班级1、学号008、张小明，初始在借0且无逾期",
+      "sha256": "88e696dd098b7fade4bfbb65d032ee9066d2960dee3c75c48eab72f4e80d498d",
+      "width": 932,
+      "height": 541
+    },
+    {
+      "number": 11,
+      "file": "11-borrow-receipt.png",
+      "source_attachment_name": "6691b03fa6dcfcf1cd52c76a68c9eb2a.png",
+      "caption": "借出成功，操作3、借阅1，到期2026-12-26",
+      "sha256": "b91ff4a647f12170a34aa8f361b6c1739e4e0503757822f2ccdc03fb951df8e8",
+      "width": 948,
+      "height": 501
+    },
+    {
+      "number": 12,
+      "file": "12-active-loan.png",
+      "source_attachment_name": "f6e2ba401e63f9d28d6acc6e3892c09f.png",
+      "caption": "借阅1处于ACTIVE，续借0次",
+      "sha256": "fe6a93eb5c3a66d0e8a3e28d6507ff37d28e7c65337aa10eab26eaf9ed933a37",
+      "width": 757,
+      "height": 265
+    },
+    {
+      "number": 13,
+      "file": "13-return-receipt.png",
+      "source_attachment_name": "8b1bc482e1971319e9e2256ef83679df.png",
+      "caption": "归还成功，操作4、借阅1",
+      "sha256": "ae338e9289f3aa03d34c212f703b349d7956e58db354b81b526af84b1503f794",
+      "width": 897,
+      "height": 495
+    },
+    {
+      "number": 14,
+      "file": "14-operation-history.png",
+      "source_attachment_name": "0352249fc5fdaf791757836757db868f.png",
+      "caption": "历史保留图书/学生建档、借出、归还共4条",
+      "sha256": "be0d435987519670beebc09b61c9e2b424b032cb13637475405ddd550b5a2244",
+      "width": 761,
+      "height": 702
+    }
+  ],
+  "limits": [
+    "未记录操作者实名及具体Windows版本",
+    "仅有初始首页全0截图，缺归还后首页统计截图",
+    "未提供停止重启及重启后读取截图",
+    "本轮未提供续借、真实并发或全量自动化重跑证据"
+  ]
+}

@@ -80,4 +80,6 @@ X 最终 101 项测试与原 Y 报告的 81 项测试包含不同功能及重叠
 
 本次新增 README.docx、根目录总复盘、课程免做通知来源和模型元数据摘要，并更新 README 的交付入口及当前状态。主项目功能验证沿用 07a021d 的结果，本轮另在原 X/Y 隔离副本执行了原测试及统一补充检查，结果单列。
 
+后续用户提交全新目录 `D:\Library-ColdStart` 的 14 张截图，固定版本 fb43b7d、Python 3.14.11、Django 5.2.20、SQLite 3.50.4。安装、迁移、初始化、登录及登记→借出→归还→历史核对已有证据，独立归档于 [冷启动记录](_bmad-output/implementation-artifacts/cold-start-evidence-2026-12-12/README.md)。首页仅有初始全 0 截图，归还后的统计和手动重启持久化仍待补；单次验证不等于三机验收或真实班级试用，本轮未重跑 337 项自动化测试。
+
 十分钟演示录屏及真实使用现场材料尚未归档。三名成员的实名分工及团队 AI 声明已按王嘉铭提供的资料补齐，见 [成员说明](_bmad-output/implementation-artifacts/decision-evidence/team-contributions.md)。蓝志民、陈啟功声明使用 Codex GPT 6.1，王嘉铭本会话记录 gpt-6.1-sol、gpt-6.2-sol。课程登记信息以真实资料核验；Y原始7条turn_context现已核实均为gpt-6.1-sol/high，来源见会话归档。M1/M2 以已有团队确认记录保留，尚无独立课堂审批附件。本报告未声明课程总验收通过。

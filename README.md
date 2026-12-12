@@ -11,6 +11,7 @@
 - E1～E4 共 15 张故事均已完成。代码基线 07a021d 的目标环境全量 337 项测试通过，227.773 秒，详见[实测输出](_bmad-output/implementation-artifacts/decision-evidence/target-full-tests.txt)。
 - 用户转述老师已免除实验 B，并新增 Word 说明要求，来源见[课程通知](_bmad-output/implementation-artifacts/decision-evidence/course-requirement-update.md)。
 - 十分钟演示录屏尚未归档，实验 A 原始缺失数据继续按复盘披露。
+- [全新目录冷启动实测](_bmad-output/implementation-artifacts/cold-start-evidence-2026-12-12/README.md)已归档 14 张原始截图：提交 fb43b7d，Python 3.14.11、Django 5.2.20、SQLite 3.50.4，新环境安装、迁移、初始化及登记→借出→归还→历史链路有证据支持。归还后首页统计、手动重启持久化及其他机器仍待补证，未将单次验证记为三机通过。
 - [实验 A 统一补充复核](_bmad-output/implementation-artifacts/experiment-A-evidence/supplementary-review-2026-12-12.md)已完成，16 项统一检查 X 通过 16 项、Y 通过 9 项。原Y可见文本对话现已[找回并归档](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-visible-conversation.md)：截至验收6次用户输入，交付后咨询1次单列；7条原始模型上下文均为gpt-6.1-sol/high。补测不替代历史首轮独立评审。
 
 ## 成员分工与贡献记录
@@ -34,6 +35,8 @@
 蓝志民和陈啟功的模型按本次用户提供的名称记为 GPT 6.1，其他队友会话尚无逐轮模型元数据。王嘉铭当前聊天的可核验标识为 gpt-6.1-sol、gpt-6.2-sol，详见[模型元数据来源](_bmad-output/implementation-artifacts/decision-evidence/course-notice-and-model-provenance.json)。另已找回实验 Y 的原始会话，7 条逐轮上下文均为 `gpt-6.1-sol / high`，时间和来源见 [Y 来源归档](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-visible-conversation.json)。这些标识不代表精确后端构建版本，也不证明其他会话配置。关键人工判断及消息见[决策日志](decision-log.md)和[证据目录](_bmad-output/implementation-artifacts/decision-evidence/)。
 
 ## Windows 冷启动
+
+2026-12-12 已有一次按下述流程在 `D:\Library-ColdStart` 的独立目录实测，过程、截图和未覆盖项见 [冷启动记录](_bmad-output/implementation-artifacts/cold-start-evidence-2026-12-12/README.md)。CMD 跨盘进入目录需使用 `cd /d D:\Library-ColdStart`；以下命令在 PowerShell 中执行。本地登录账号和密码由 `init_account` 交互创建，每份新目录使用自己的账号。
 
 在仓库根目录使用 PowerShell。需要标准版 Python **3.14.11**，其 SQLite 至少 **3.31.0**。以下解释器路径是本机安装位置；其他机器按安装位置调整第一行。
 
