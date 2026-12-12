@@ -29,7 +29,7 @@ development_status:
   epic-3: in-progress
   3-1-查询图书与学生的借阅历史: done
   3-2-查看撤销依赖和阻断原因: review
-  3-3-逐笔撤销借阅和册况操作: backlog
+  3-3-逐笔撤销借阅和册况操作: review
   3-4-撤销错误建档并重新登记同一对象: backlog
   epic-3-retrospective: optional
 
@@ -69,3 +69,4 @@ story_location: _bmad-output/implementation-artifacts
 # 2026-12-12：Story4.2在同一reports包实现dashboard只读查询与首页四项统计，专项14项（5.058秒）、全量231项（188.633秒）均通过；check与迁移漂移通过，无新迁移。Build规格done、冲刺review等待人工验收；E4仍in-progress，四张卡均已开发，E3四张仍backlog（同学在做3.x）。真实UNDO联调待合并3.3，未操作演示库，未提交推送。
 # 复核记录：四项必须一次query取回（分次取数实测混用两个快照）；审计记录不可删除，七行样例改为独立用例；首页改读快照后AuthenticationTests需声明read库。
 # 合并记录（2026-12-12）：合并origin/main的2.4/2.5/4.1/4.2交付；settings/urls同时保留history与reports，冲刺尾部备注两侧均保留，故事状态以各分支最新进展为准。
+# 2026-12-12：Story3.3实现与三路评审完成（UNDO写命令、按快照恢复、合同顺序复核、after_create钩子），修复11条、判定不处置5条；history 64项、全量297项通过；规格in-review、冲刺review等待人工验收。未做3.4建档撤销，未新增迁移，未推送。

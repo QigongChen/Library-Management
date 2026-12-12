@@ -30,6 +30,9 @@ from library_core.serialization import dumps, loads_object, request_uuid, versio
 
 class MarkerPolicy:
     """Only tests inject this policy; the product registry stays empty."""
+    def __init__(self, after_create=None):
+        self.after_create = after_create
+
     def validate(self, payload):
         if set(payload) != {'marker'} or type(payload['marker']) is not str or not payload['marker'].strip():
             raise invalid('测试标记无效。', field='marker')
@@ -45,7 +48,8 @@ class MarkerPolicy:
         return Mutation(after_fields={f'COPY:{marker.pk}': {'marker': marker.name}},
                         resources=(('COPY', marker.pk),),
                         affected_ids={'copy_ids': [marker.pk], 'student_ids': [], 'loan_ids': []},
-                        versions={f'COPY:{marker.pk}': 1})
+                        versions={f'COPY:{marker.pk}': 1},
+                        after_create=self.after_create)
 
 
 class SerializationTests(SimpleTestCase):
@@ -173,6 +177,53 @@ class CoreTests(TransactionTestCase):
             self.assertEqual(loads_object(dumps(receipt))['result'], result)
         Operator.objects.filter(pk=self.operator.pk).update(name='修改后')
         self.assertEqual(Operation.objects.get().operator_name, '模拟管理员')
+
+    def test_after_create_is_optional_and_output_stays_byte_identical(self):
+        self.assertIsNone(Mutation().after_create)
+        result = execute('REPAIR', {'marker': 'plain'}, self.context)
+        self.assertEqual(set(result), {'operation_id', 'request_id', 'affected_ids', 'versions', 'message'})
+        resource = result['affected_ids']['copy_ids'][0]
+        self.assertEqual(RequestReceipt.objects.get().result_json,
+            '{"affected_ids":{"copy_ids":[%d],"loan_ids":[],"student_ids":[]},"message":"操作成功。",'
+            '"operation_id":%d,"request_id":"%s","versions":{"COPY:%d":1}}'
+            % (resource, result['operation_id'], self.context.request_id, resource))
+        operation = Operation.objects.get()
+        self.assertEqual((operation.before_fields, operation.after_fields, operation.schema_version),
+                         ('{}', '{"COPY:%d":{"marker":"plain"}}' % resource, 1))
+        self.assertEqual(self.counts(), (1, 1, 1, 1))
+
+    def test_after_create_runs_after_audit_rows_and_before_the_receipt(self):
+        seen = {}
+
+        def hook(operation, identity):
+            seen['operation_id'] = operation.pk
+            seen['resources'] = list(OperationResource.objects.filter(operation=operation)
+                                     .values_list('resource_type', 'resource_id'))
+            seen['receipt'] = RequestReceipt.objects.filter(operation=operation).exists()
+            seen['atomic'] = connections['default'].in_atomic_block
+            seen['identity'] = (identity.account_id, identity.operator_id, identity.operator_name)
+
+        with patch.dict(commands.COMMAND_POLICIES, {'REPAIR': MarkerPolicy(hook)}):
+            result = execute('REPAIR', {'marker': 'hooked'}, self.context)
+            self.assertEqual(seen, {'operation_id': result['operation_id'],
+                'resources': [('COPY', result['affected_ids']['copy_ids'][0])], 'receipt': False,
+                'atomic': True, 'identity': (self.account.pk, self.operator.pk, '模拟管理员')})
+            # A replay short-circuits on the receipt, so the hook never runs twice.
+            self.assertEqual(execute('REPAIR', {'marker': 'hooked'}, self.context), result)
+        self.assertEqual(self.counts(), (1, 1, 1, 1))
+
+        def explode(*args):
+            raise RuntimeError('fault')
+
+        for domain in (MarkerPolicy(explode), MarkerPolicy(42)):
+            with self.subTest(hook=domain.after_create), patch.dict(
+                    commands.COMMAND_POLICIES, {'REPAIR': domain}), self.assertLogs('library_core.commands', 'ERROR'):
+                with self.assertRaises(DomainError) as error:
+                    execute('REPAIR', {'marker': str(domain.after_create)}, replace(
+                        self.context, request_id=str(uuid4())))
+            self.assertEqual((error.exception.code, error.exception.status), ('INTERNAL_ERROR', 500))
+            self.assertFalse(connections['default'].in_atomic_block)
+            self.assertEqual(self.counts(), (1, 1, 1, 1))
 
     def test_replay_checks_receipt_before_policy_and_identity_names_are_not_digest(self):
         result = execute('REPAIR', {'marker': 'same'}, self.context)

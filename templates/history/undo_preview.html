@@ -20,6 +20,7 @@
 {% if snapshot.violations %}{% for violation in snapshot.violations %}<p>{{ violation.code }}：{{ violation.message }}</p>{% endfor %}
 {% elif snapshot.can_undo %}<p>恢复后仍满足同册唯一在借、学生两册上限与册况限制。</p>
 {% else %}<p>未执行恢复试算：请先解除上方阻断，或该操作本身不可撤销。</p>{% endif %}
-<p>预览仅为只读判断，不作为提交授权；本页不提供提交表单。</p>
+<p>预览仅为只读判断，不作提交授权；提交时会重新核验版本、依赖与恢复试算。</p>
+{% if snapshot.can_undo %}<p><a href="{% url 'operation-undo' snapshot.operation_id %}">填写原因并撤销</a>（每次仅撤销这一笔）。</p>{% endif %}
 {% endif %}
 {% endblock %}

@@ -33,7 +33,7 @@ def beijing_display(instant):
     return beijing_time(datetime.fromisoformat(instant)).strftime('%Y-%m-%d %H:%M:%S')
 
 
-def failure(request, error, form=None):
+def failure(request, error, form=None, *, editable=None, extra=None):
     if error.code == 'AUTH_REQUIRED':
         return redirect_to_login(request.get_full_path())
     fields = [(key, value) for key, values in request.POST.lists()
@@ -44,19 +44,26 @@ def failure(request, error, form=None):
         attempted_id = None
     name = getattr(request.resolver_match, 'url_name', None)
     action = {'loan-records': '借阅记录查询', 'loan-renew': '续借',
-              'loan-return': '归还', 'copy-repair': '修复', 'loan-lost': '遗失登记'}.get(name, '借出')
-    back_url = 'copies' if name == 'copy-repair' else 'loans' if action == '借出' else 'loan-records'
+              'loan-return': '归还', 'copy-repair': '修复', 'loan-lost': '遗失登记',
+              'operation-undo': '撤销'}.get(name, '借出')
+    back_url = ('copies' if name == 'copy-repair' else 'history' if name == 'operation-undo'
+                else 'loans' if action == '借出' else 'loan-records')
     context = {'error': error, 'submitted_fields': fields, 'attempted_id': attempted_id,
                'retry_url': request.get_full_path(), 'action': action, 'back_url': back_url}
     labels = {'copy_id': '实体册编号', 'student_id': '学生编号', 'loan_id': '借阅编号',
               'request_id': '请求号', 'expected_versions': '资源版本',
-              'return_condition': '归还状况', 'damage_note': '破损备注'}
+              'return_condition': '归还状况', 'damage_note': '破损备注',
+              'target_operation_id': '目标操作编号', 'reason': '撤销原因'}
     validation = form.errors if form is not None else error.field_errors
-    editable_fields = {'return_condition', 'damage_note'}
-    if isinstance(form, ReturnForm) and error.code == 'INVALID_INPUT' and editable_fields.intersection(validation):
-        context['editable_return_form'] = form
-        context['submitted_fields'] = [(key, value) for key, value in fields if key not in editable_fields]
-        validation = {key: value for key, value in validation.items() if key not in editable_fields}
+    if editable is None:
+        editable = {'return_condition', 'damage_note'} if isinstance(form, ReturnForm) else set()
+    candidates = set(editable)
+    chosen = candidates if (form is not None and error.code == 'INVALID_INPUT'
+                            and candidates & set(validation)) else set()
+    if chosen:
+        context['editable_fields'] = [form[field] for field in form.fields if field in chosen]
+        context['submitted_fields'] = [(key, value) for key, value in fields if key not in chosen]
+        validation = {key: value for key, value in validation.items() if key not in chosen}
     context['validation_errors'] = [(labels.get(field, field), messages) for field, messages in validation.items()
                                     if field != 'operator_id' or error.code != 'OPERATOR_REQUIRED']
     if request.method == 'POST' and error.code == 'OPERATOR_REQUIRED':
@@ -70,6 +77,8 @@ def failure(request, error, form=None):
             context.pop('operator_form')
             context['submitted_fields'] = fields
             context['operator_choices_unavailable'] = True
+    if extra:
+        context.update(extra)
     return render(request, 'loans/error.html', context, status=error.status)
 
 

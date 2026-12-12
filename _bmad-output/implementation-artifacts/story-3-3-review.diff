@@ -1,0 +1,1800 @@
+diff --git a/history/apps.py b/history/apps.py
+index eec9bad..ffe8c2d 100644
+--- a/history/apps.py
++++ b/history/apps.py
+@@ -5,8 +5,11 @@ class HistoryConfig(AppConfig):
+     name = 'history'
+ 
+     def ready(self):
++        from library_core.commands import COMMAND_POLICIES
+         from library_core.queries import QUERY_POLICIES
++        from .commands import Undo
+         from .queries import history
+         from .undo import undo_preview
+         QUERY_POLICIES['history'] = history
+         QUERY_POLICIES['undo_preview'] = undo_preview
++        COMMAND_POLICIES['UNDO'] = Undo()
+diff --git a/history/undo.py b/history/undo.py
+index c7f6d37..967bcc3 100644
+--- a/history/undo.py
++++ b/history/undo.py
+@@ -1,11 +1,17 @@
+-"""Read-only undo preview: later dependencies plus restored-state invariants.
++"""Undo judgment: later dependencies plus restored-state invariants.
+ 
+-Nothing here writes, bumps a version, issues a receipt or creates an undo
++Nothing here writes a row, bumps a version, issues a receipt or creates an undo
+ record. Every historical fact is read from immutable operation snapshots and
+ resource relations; current rows are only used to test whether the restored
+-state would still satisfy the three invariants. A preview never authorises a
+-later submission.
++state would still satisfy the three invariants.
++
++The judgment is parameterised by database alias. The read-only preview reads
++through ``read``; the UNDO command re-runs the same judgment on ``default``
++inside its own IMMEDIATE transaction, passing the caller's expected versions, so
++a preview never authorises a later submission.
+ """
++from dataclasses import dataclass
++
+ from django.db.models import Q
+ 
+ from accounts.clock import beijing_time
+@@ -35,37 +41,93 @@ REASONS = {
+ }
+ 
+ 
++@dataclass(frozen=True)
++class Evaluation:
++    """One target's immutable facts, its current versions and the judgment.
++
++    ``code`` is the preview's cannot-undo code (``None`` means undoable).
++    ``blocking`` and ``violations`` are already ordered/materialized so both the
++    JSON preview and the command read exactly the same decision.
++    """
++    operation: Operation
++    relations: tuple
++    copy_id: object
++    student_id: object
++    loan_id: object
++    before: object
++    after: object
++    undo_record: object
++    versions: dict
++    code: object
++    blocking: list
++    violations: list
++
++
+ def undo_preview(filters, account, instant, today):
+     if set(filters) != {'operation_id'}:
+         raise invalid('撤销预览仅接受 operation_id。')
+-    operation_id = filters['operation_id']
+-    if type(operation_id) is not int or not 0 < operation_id <= MAX_ID:
+-        raise invalid('操作编号必须为正整数。', field='operation_id')
+-    target = Operation.objects.using('read').filter(pk=operation_id).first()
+-    if target is None:
+-        raise DomainError('NOT_FOUND', '未找到该操作。', status=404)
+-    relations = list(OperationResource.objects.using('read').filter(operation_id=target.pk))
+-    copy_id = next((r.resource_id for r in relations if r.resource_type == 'COPY'), None)
+-    student_id = next((r.resource_id for r in relations if r.resource_type == 'STUDENT'), None)
+-    undo_record = UndoRecord.objects.using('read').filter(target_operation_id=target.pk).first()
+-    snapshots = _snapshots(target)
+-    loan_id = _loan_id(target, snapshots)
+-    code, blocking, violations = _judge(target, relations, undo_record, snapshots)
+-    message = REASONS[code] if code is not None else REASONS['CAN_UNDO']
++    evaluation = evaluate(filters['operation_id'], 'read')
++    target = evaluation.operation
++    code = evaluation.code
+     return {
+         'as_of': instant.isoformat(), 'today': today.isoformat(),
+         'operation_id': target.pk, 'kind': target.kind,
+         'occurred_at': beijing_time(target.occurred_at).isoformat(),
+         'schema_version': target.schema_version,
+-        'copy_id': copy_id, 'student_id': student_id, 'loan_id': loan_id,
+-        'can_undo': code is None, 'cannot_undo_code': code, 'cannot_undo_message': message,
+-        'blocking_operations': blocking, 'violations': violations,
+-        'undo_record': _undo_record(undo_record),
+-        'versions': _versions(copy_id, student_id, loan_id),
+-        'resources': _resources(copy_id, student_id, blocking),
++        'copy_id': evaluation.copy_id, 'student_id': evaluation.student_id,
++        'loan_id': evaluation.loan_id,
++        'can_undo': code is None, 'cannot_undo_code': code,
++        'cannot_undo_message': REASONS[code] if code is not None else REASONS['CAN_UNDO'],
++        'blocking_operations': evaluation.blocking, 'violations': evaluation.violations,
++        'undo_record': _undo_record(evaluation.undo_record),
++        'versions': evaluation.versions,
++        'resources': _resources(evaluation.copy_id, evaluation.student_id,
++                                evaluation.blocking, 'read'),
+     }
+ 
+ 
++def evaluate(operation_id, alias, expected_versions=None):
++    """Judge one target on ``alias``.
++
++    ``expected_versions is None`` is the read-only preview: resource versions are
++    reported but never compared. The write command passes the caller's versions
++    and gets the contract order existence → versions → dependency → trial; a
++    version conflict therefore outranks a dependency or a trial violation.
++    """
++    if type(operation_id) is not int or not 0 < operation_id <= MAX_ID:
++        raise invalid('操作编号必须为正整数。', field='operation_id')
++    target = Operation.objects.using(alias).filter(pk=operation_id).first()
++    if target is None:
++        raise DomainError('NOT_FOUND', '未找到该操作。', status=404)
++    relations = tuple(OperationResource.objects.using(alias).filter(operation_id=target.pk))
++    copy_id = _relation(relations, 'COPY')
++    student_id = _relation(relations, 'STUDENT')
++    before, after = _snapshots(target)
++    loan_id = _loan_id(before, after)
++    undo_record = UndoRecord.objects.using(alias).filter(target_operation_id=target.pk).first()
++    versions = _versions(copy_id, student_id, loan_id, alias)
++    code = _shape_code(target, copy_id, student_id, loan_id, before, after, undo_record)
++    blocking, violations = [], []
++    if code is None:
++        if expected_versions is not None:
++            _require_rows(copy_id, student_id, loan_id, versions)
++            _check_versions(expected_versions, versions)
++        blocking = _blocking(target, relations, alias)
++        if blocking:
++            code = 'BLOCKED'
++        else:
++            violations = _violations(target.kind, copy_id, student_id, loan_id, before, alias)
++            if violations:
++                code = 'VIOLATES_RULES'
++    return Evaluation(target, relations, copy_id, student_id, loan_id, before, after,
++                      undo_record, versions, code, blocking, violations)
++
++
++def _relation(relations, resource_type):
++    return next((relation.resource_id for relation in relations
++                 if relation.resource_type == resource_type), None)
++
++
+ def _snapshots(target):
+     try:
+         return loads_object(target.before_fields), loads_object(target.after_fields)
+@@ -73,8 +135,7 @@ def _snapshots(target):
+         return None, None
+ 
+ 
+-def _loan_id(target, snapshots):
+-    before, after = snapshots
++def _loan_id(before, after):
+     for snapshot in (after, before):
+         if not snapshot:
+             continue
+@@ -93,36 +154,43 @@ def _undo_record(record):
+                 operator_student_no=record.operator_student_no)
+ 
+ 
+-def _judge(target, relations, undo_record, snapshots):
+-    """Return (cannot_undo_code, blocking items, violations)."""
+-    before, after = snapshots
++def _shape_code(target, copy_id, student_id, loan_id, before, after, undo_record):
++    """Everything that makes a target unrestorable regardless of current rows."""
+     if target.kind == 'UNDO':
+-        return 'UNDO_NOT_REVERSIBLE', [], []
++        return 'UNDO_NOT_REVERSIBLE'
+     if target.kind not in UNDOABLE_KINDS:
+-        return 'NOT_UNDOABLE_KIND', [], []
++        return 'NOT_UNDOABLE_KIND'
+     if undo_record is not None:
+-        return 'ALREADY_UNDONE', [], []
++        return 'ALREADY_UNDONE'
+     if target.schema_version != SNAPSHOT_VERSION:
+-        return 'UNSUPPORTED_SCHEMA', [], []
++        return 'UNSUPPORTED_SCHEMA'
+     if before is None or after is None:
+-        return 'UNSUPPORTED_SNAPSHOT', [], []
+-    copy_id = next((r.resource_id for r in relations if r.resource_type == 'COPY'), None)
+-    student_id = next((r.resource_id for r in relations if r.resource_type == 'STUDENT'), None)
+-    loan_id = _loan_id(target, snapshots)
++        return 'UNSUPPORTED_SNAPSHOT'
+     if ((target.kind in LOAN_KINDS and loan_id is None)
+             or (target.kind in COPY_KINDS and copy_id is None)
+             or (target.kind in STUDENT_KINDS and student_id is None)):
+-        return 'UNSUPPORTED_SNAPSHOT', [], []
+-    blocking = _blocking(target, relations)
+-    if blocking:
+-        return 'BLOCKED', blocking, []
+-    violations = _violations(target.kind, copy_id, student_id, loan_id)
+-    if violations:
+-        return 'VIOLATES_RULES', [], violations
+-    return None, [], []
++        return 'UNSUPPORTED_SNAPSHOT'
++    return None
+ 
+ 
+-def _blocking(target, relations):
++def _require_rows(copy_id, student_id, loan_id, versions):
++    """Resource existence before versions, as the command contract requires."""
++    if copy_id is not None and f'COPY:{copy_id}' not in versions:
++        raise DomainError('NOT_FOUND', '实体册不存在，无法恢复。', status=404)
++    if student_id is not None and f'STUDENT:{student_id}' not in versions:
++        raise DomainError('NOT_FOUND', '学生资料不存在，无法恢复。', status=404)
++    if loan_id is not None and f'LOAN:{loan_id}' not in versions:
++        raise DomainError('NOT_FOUND', '借阅记录不存在，无法恢复在借。', status=404)
++
++
++def _check_versions(expected_versions, versions):
++    if set(expected_versions) != set(versions):
++        raise invalid('必须提供该操作涉及的每个资源版本。', field='expected_versions')
++    if any(expected_versions[key] != version for key, version in versions.items()):
++        raise DomainError('STALE_VERSION', '资料已变化，请刷新并重新确认。', status=409)
++
++
++def _blocking(target, relations, alias):
+     """Later effective operations sharing a COPY or STUDENT resource, by id desc."""
+     condition = None
+     for relation in relations:
+@@ -131,18 +199,18 @@ def _blocking(target, relations):
+     if condition is None:
+         return []
+     shared_keys = {(r.resource_type, r.resource_id) for r in relations}
+-    candidate_ids = set(OperationResource.objects.using('read').filter(condition).filter(
++    candidate_ids = set(OperationResource.objects.using(alias).filter(condition).filter(
+         operation_id__gt=target.pk).values_list('operation_id', flat=True))
+     if not candidate_ids:
+         return []
+-    undone_ids = set(UndoRecord.objects.using('read').filter(
++    undone_ids = set(UndoRecord.objects.using(alias).filter(
+         target_operation_id__in=candidate_ids).values_list('target_operation_id', flat=True))
+-    operations = list(Operation.objects.using('read').filter(
++    operations = list(Operation.objects.using(alias).filter(
+         pk__in=candidate_ids).exclude(kind='UNDO').order_by('-id'))
+     wanted = [op.pk for op in operations if op.pk not in undone_ids]
+     per_operation = {}
+     if wanted:
+-        for row in OperationResource.objects.using('read').filter(operation_id__in=wanted):
++        for row in OperationResource.objects.using(alias).filter(operation_id__in=wanted):
+             per_operation.setdefault(row.operation_id, []).append(
+                 dict(resource_type=row.resource_type, resource_id=row.resource_id))
+     items = []
+@@ -158,39 +226,47 @@ def _blocking(target, relations):
+     return items
+ 
+ 
+-def _violations(kind, copy_id, student_id, loan_id):
+-    """Trial the restored state against snapshots and current read rows."""
++def _violations(kind, copy_id, student_id, loan_id, before, alias):
++    """Trial the restored state against snapshots and current rows."""
+     if kind in ('RETURN', 'MARK_LOST'):
+-        return _active_restoration(copy_id, student_id, loan_id)
++        return _active_restoration(copy_id, student_id, loan_id, before, alias)
+     if kind == 'REPAIR':
+-        copy = BookCopy.objects.using('read').filter(pk=copy_id).values('is_effective').first()
++        copy = BookCopy.objects.using(alias).filter(pk=copy_id).values('is_effective').first()
+         if copy is None or not copy['is_effective']:
+             return [dict(code='COPY_INACTIVE', message='实体册已失效，不能恢复为破损。')]
+-        if Loan.objects.using('read').filter(copy_id=copy_id, status='ACTIVE').exists():
++        if Loan.objects.using(alias).filter(copy_id=copy_id, status='ACTIVE').exists():
+             return [dict(code='COPY_ON_LOAN',
+                          message='该实体册仍有在借借阅，不能恢复为破损。')]
+     return []
+ 
+ 
+-def _active_restoration(copy_id, student_id, loan_id):
++def _restored_condition(before, copy_id, current):
++    """The copy condition the restore itself would leave behind."""
++    snapshot = (before or {}).get(f'COPY:{copy_id}') or {}
++    return snapshot.get('condition', current)
++
++
++def _active_restoration(copy_id, student_id, loan_id, before, alias):
+     violations = []
+-    if not Loan.objects.using('read').filter(pk=loan_id).exists():
++    if not Loan.objects.using(alias).filter(pk=loan_id).exists():
+         return [dict(code='LOAN_MISSING', message='借阅记录不存在，无法恢复在借。')]
+-    copy = BookCopy.objects.using('read').filter(pk=copy_id).values('condition', 'is_effective').first()
++    copy = BookCopy.objects.using(alias).filter(
++        pk=copy_id).values('condition', 'is_effective').first()
+     if copy is None or not copy['is_effective']:
+         violations.append(dict(code='COPY_INACTIVE',
+                                message='实体册不存在或已失效，不能恢复在借。'))
+-    elif copy['condition'] != 'GOOD':
++    elif _restored_condition(before, copy_id, copy['condition']) != 'GOOD':
+         violations.append(dict(code='COPY_UNAVAILABLE',
+                                message='实体册当前不是完好状态，不能恢复在借。'))
+-    student = Student.objects.using('read').filter(pk=student_id).values('is_effective').first()
++    student = Student.objects.using(alias).filter(pk=student_id).values('is_effective').first()
+     if student is None or not student['is_effective']:
+         violations.append(dict(code='STUDENT_INACTIVE',
+                                message='学生资料已失效，不能恢复在借。'))
+-    if Loan.objects.using('read').filter(copy_id=copy_id, status='ACTIVE').exclude(pk=loan_id).exists():
++    if Loan.objects.using(alias).filter(
++            copy_id=copy_id, status='ACTIVE').exclude(pk=loan_id).exists():
+         violations.append(dict(code='COPY_ALREADY_ON_LOAN',
+                                message='同一实体册已有其他在借借阅，恢复会导致重复在借。'))
+-    others = Loan.objects.using('read').filter(
++    others = Loan.objects.using(alias).filter(
+         student_id=student_id, status='ACTIVE').exclude(pk=loan_id).count()
+     if others + 1 > ACTIVE_LOAN_LIMIT:
+         violations.append(dict(code='STUDENT_LIMIT_REACHED',
+@@ -198,24 +274,24 @@ def _active_restoration(copy_id, student_id, loan_id):
+     return violations
+ 
+ 
+-def _versions(copy_id, student_id, loan_id):
++def _versions(copy_id, student_id, loan_id, alias):
+     versions = {}
+     if copy_id is not None:
+-        row = BookCopy.objects.using('read').filter(pk=copy_id).values('version').first()
++        row = BookCopy.objects.using(alias).filter(pk=copy_id).values('version').first()
+         if row:
+             versions[f'COPY:{copy_id}'] = row['version']
+     if student_id is not None:
+-        row = Student.objects.using('read').filter(pk=student_id).values('version').first()
++        row = Student.objects.using(alias).filter(pk=student_id).values('version').first()
+         if row:
+             versions[f'STUDENT:{student_id}'] = row['version']
+     if loan_id is not None:
+-        row = Loan.objects.using('read').filter(pk=loan_id).values('version').first()
++        row = Loan.objects.using(alias).filter(pk=loan_id).values('version').first()
+         if row:
+             versions[f'LOAN:{loan_id}'] = row['version']
+     return versions
+ 
+ 
+-def _resources(copy_id, student_id, blocking):
++def _resources(copy_id, student_id, blocking, alias):
+     keys = set()
+     if copy_id is not None:
+         keys.add(('COPY', copy_id))
+@@ -229,13 +305,13 @@ def _resources(copy_id, student_id, blocking):
+     copy_ids = [pk for kind, pk in keys if kind == 'COPY']
+     student_ids = [pk for kind, pk in keys if kind == 'STUDENT']
+     if copy_ids:
+-        for row in BookCopy.objects.using('read').filter(pk__in=copy_ids).values(
++        for row in BookCopy.objects.using(alias).filter(pk__in=copy_ids).values(
+                 'pk', 'copy_code', 'title', 'condition', 'is_effective'):
+             resources[f"COPY:{row['pk']}"] = dict(
+                 copy_code=row['copy_code'], title=row['title'],
+                 condition=row['condition'], is_effective=row['is_effective'])
+     if student_ids:
+-        for row in Student.objects.using('read').filter(pk__in=student_ids).values(
++        for row in Student.objects.using(alias).filter(pk__in=student_ids).values(
+                 'pk', 'class_name', 'student_no', 'name', 'is_effective'):
+             resources[f"STUDENT:{row['pk']}"] = dict(
+                 class_name=row['class_name'], student_no=row['student_no'],
+diff --git a/history/urls.py b/history/urls.py
+index 26bfb14..e8f4e21 100644
+--- a/history/urls.py
++++ b/history/urls.py
+@@ -6,4 +6,5 @@ urlpatterns = [
+     path('history/query', views.api, name='history-query'),
+     path('history/<int:operation_id>/undo-preview', views.undo_preview_page, name='history-undo-preview'),
+     path('history/<int:operation_id>/undo-preview/query', views.undo_preview_api, name='history-undo-preview-query'),
++    path('operations/<int:operation_id>/undo', views.undo_operation, name='operation-undo'),
+ ]
+diff --git a/history/views.py b/history/views.py
+index 3e2d971..8b0d4c1 100644
+--- a/history/views.py
++++ b/history/views.py
+@@ -1,13 +1,21 @@
+ from urllib.parse import urlencode
+ from django.contrib.auth.decorators import login_required
+ from django.contrib.auth.views import redirect_to_login
++from django.db import DatabaseError, OperationalError
+ from django.http import JsonResponse
+ from django.shortcuts import render
+ from django.views.decorators.cache import never_cache
+-from django.views.decorators.http import require_GET
++from django.views.decorators.http import require_http_methods, require_GET
++import sqlite3
++
+ from accounts.guards import AuthenticationRequired, require_authenticated_account
++from accounts.operator_context import OperatorRequired, build_operator_context
++from library_core.commands import execute
+ from library_core.errors import DomainError, invalid
+ from library_core.queries import query
++from library_core.serialization import dumps
++from loans.views import failure, receipt_redirect
++from .forms import UndoForm
+ 
+ 
+ KIND_LABELS = {'BORROW':'借出', 'RENEW':'续借', 'RETURN':'归还', 'MARK_LOST':'登记遗失',
+@@ -116,3 +124,74 @@ def undo_preview_page(request, operation_id):
+             return redirect_to_login(request.get_full_path())
+         return render(request, 'history/undo_preview.html', {'error': error}, status=error.status)
+     return render(request, 'history/undo_preview.html', preview_context(snapshot))
++
++
++UNDO_FIELDS = {'csrfmiddlewaretoken', 'target_operation_id', 'reason',
++               'operator_id', 'request_id', 'expected_versions'}
++
++
++@never_cache
++@login_required
++@require_http_methods(['GET', 'POST'])
++def undo_operation(request, operation_id):
++    """GET renders the reason form from a fresh preview; POST owns the write."""
++    try:
++        if request.method == 'GET':
++            return get_undo(request, operation_id)
++        return post_undo(request, operation_id)
++    except (AuthenticationRequired, OperatorRequired) as error:
++        return undo_failure(request, DomainError(error.code, error.message, status=400,
++                                                 field_errors=error.field_errors))
++    except DomainError as error:
++        return undo_failure(request, error)
++    except DatabaseError as error:
++        code = getattr(error.__cause__, 'sqlite_errorcode', None)
++        busy = isinstance(error, OperationalError) and code is not None and code & 0xff in (
++            sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
++        return undo_failure(request, DomainError('BUSY' if busy else 'INTERNAL_ERROR',
++            '暂未完成，请保留原请求号重试。', status=503 if busy else 500, retryable=busy))
++
++
++def get_undo(request, operation_id):
++    if request.GET:
++        raise invalid('撤销确认页不接受额外参数。')
++    snapshot = query('undo_preview', {'operation_id': operation_id}, request.user)
++    form = UndoForm(initial={'target_operation_id': operation_id,
++                             'expected_versions': dumps(snapshot['versions'])})
++    return render(request, 'history/undo_confirm.html',
++                  dict(preview_context(snapshot), form=form))
++
++
++def post_undo(request, operation_id):
++    # Identity precedes every field check, and the preview is never a licence.
++    build_operator_context(request, request_id=request.POST.get('request_id'),
++                           expected_versions={})
++    if (request.FILES or set(request.POST) - UNDO_FIELDS
++            or any(len(request.POST.getlist(key)) != 1 for key in request.POST)):
++        raise invalid('字段未知或重复。')
++    form = UndoForm(request.POST)
++    if not form.is_valid():
++        # The candidate may have been deactivated after the initial identity check.
++        if 'operator_id' in form.errors:
++            raise OperatorRequired()
++        return undo_failure(request, invalid('请检查提交资料。'), form)
++    if form.cleaned_data['target_operation_id'] != operation_id:
++        raise invalid('目标操作编号与地址不一致。', field='target_operation_id')
++    context = build_operator_context(request, request_id=form.cleaned_data['request_id'],
++                                     expected_versions=form.cleaned_data['expected_versions'])
++    try:
++        result = execute('UNDO', {'target_operation_id': operation_id,
++                                  'reason': form.cleaned_data['reason']}, context)
++    except DomainError as error:
++        if error.code == 'INVALID_INPUT' and error.field_errors:
++            for field, messages in error.field_errors.items():
++                if field in form.fields:
++                    form.add_error(field, messages)
++            return undo_failure(request, error, form)
++        raise
++    return receipt_redirect(result)
++
++
++def undo_failure(request, error, form=None):
++    """Reuse the shared failure page: it keeps the request id and the input."""
++    return failure(request, error, form, editable={'reason'})
+diff --git a/library_core/commands.py b/library_core/commands.py
+index ce19a3f..bd82672 100644
+--- a/library_core/commands.py
++++ b/library_core/commands.py
+@@ -34,6 +34,11 @@ class Mutation:
+         'copy_ids': [], 'student_ids': [], 'loan_ids': []})
+     versions: dict = field(default_factory=dict)
+     message: str = '操作成功。'
++    # Optional callable(operation, identity) run after this operation and its
++    # resource rows exist and before the receipt: the only place a policy can
++    # append a row that must reference the operation execute just created
++    # (UndoRecord.undo_operation) inside the same IMMEDIATE transaction.
++    after_create: object = None
+ 
+ 
+ def _validate_mutation(mutation):
+@@ -56,6 +61,8 @@ def _validate_mutation(mutation):
+         versions_object(mutation.versions)
+     except DomainError:
+         raise TypeError('Invalid mutation versions') from None
++    if mutation.after_create is not None and not callable(mutation.after_create):
++        raise TypeError('Invalid after_create hook')
+ 
+ 
+ def _is_busy(error):
+@@ -137,6 +144,8 @@ def _execute(command_name, payload, context):
+         OperationResource.objects.using('default').bulk_create([
+             OperationResource(operation=operation, resource_type=kind, resource_id=resource_id)
+             for kind, resource_id in mutation.resources])
++        if mutation.after_create is not None:
++            mutation.after_create(operation, identity)
+         result = {'operation_id': operation.pk, 'request_id': request_id,
+                   'affected_ids': mutation.affected_ids, 'versions': versions_object(mutation.versions),
+                   'message': mutation.message}
+diff --git a/library_core/tests/test_core.py b/library_core/tests/test_core.py
+index 4d74ca3..2e59c98 100644
+--- a/library_core/tests/test_core.py
++++ b/library_core/tests/test_core.py
+@@ -30,6 +30,9 @@ from library_core.serialization import dumps, loads_object, request_uuid, versio
+ 
+ class MarkerPolicy:
+     """Only tests inject this policy; the product registry stays empty."""
++    def __init__(self, after_create=None):
++        self.after_create = after_create
++
+     def validate(self, payload):
+         if set(payload) != {'marker'} or type(payload['marker']) is not str or not payload['marker'].strip():
+             raise invalid('测试标记无效。', field='marker')
+@@ -45,7 +48,8 @@ class MarkerPolicy:
+         return Mutation(after_fields={f'COPY:{marker.pk}': {'marker': marker.name}},
+                         resources=(('COPY', marker.pk),),
+                         affected_ids={'copy_ids': [marker.pk], 'student_ids': [], 'loan_ids': []},
+-                        versions={f'COPY:{marker.pk}': 1})
++                        versions={f'COPY:{marker.pk}': 1},
++                        after_create=self.after_create)
+ 
+ 
+ class SerializationTests(SimpleTestCase):
+@@ -174,6 +178,53 @@ class CoreTests(TransactionTestCase):
+         Operator.objects.filter(pk=self.operator.pk).update(name='修改后')
+         self.assertEqual(Operation.objects.get().operator_name, '模拟管理员')
+ 
++    def test_after_create_is_optional_and_output_stays_byte_identical(self):
++        self.assertIsNone(Mutation().after_create)
++        result = execute('REPAIR', {'marker': 'plain'}, self.context)
++        self.assertEqual(set(result), {'operation_id', 'request_id', 'affected_ids', 'versions', 'message'})
++        resource = result['affected_ids']['copy_ids'][0]
++        self.assertEqual(RequestReceipt.objects.get().result_json,
++            '{"affected_ids":{"copy_ids":[%d],"loan_ids":[],"student_ids":[]},"message":"操作成功。",'
++            '"operation_id":%d,"request_id":"%s","versions":{"COPY:%d":1}}'
++            % (resource, result['operation_id'], self.context.request_id, resource))
++        operation = Operation.objects.get()
++        self.assertEqual((operation.before_fields, operation.after_fields, operation.schema_version),
++                         ('{}', '{"COPY:%d":{"marker":"plain"}}' % resource, 1))
++        self.assertEqual(self.counts(), (1, 1, 1, 1))
++
++    def test_after_create_runs_after_audit_rows_and_before_the_receipt(self):
++        seen = {}
++
++        def hook(operation, identity):
++            seen['operation_id'] = operation.pk
++            seen['resources'] = list(OperationResource.objects.filter(operation=operation)
++                                     .values_list('resource_type', 'resource_id'))
++            seen['receipt'] = RequestReceipt.objects.filter(operation=operation).exists()
++            seen['atomic'] = connections['default'].in_atomic_block
++            seen['identity'] = (identity.account_id, identity.operator_id, identity.operator_name)
++
++        with patch.dict(commands.COMMAND_POLICIES, {'REPAIR': MarkerPolicy(hook)}):
++            result = execute('REPAIR', {'marker': 'hooked'}, self.context)
++            self.assertEqual(seen, {'operation_id': result['operation_id'],
++                'resources': [('COPY', result['affected_ids']['copy_ids'][0])], 'receipt': False,
++                'atomic': True, 'identity': (self.account.pk, self.operator.pk, '模拟管理员')})
++            # A replay short-circuits on the receipt, so the hook never runs twice.
++            self.assertEqual(execute('REPAIR', {'marker': 'hooked'}, self.context), result)
++        self.assertEqual(self.counts(), (1, 1, 1, 1))
++
++        def explode(*args):
++            raise RuntimeError('fault')
++
++        for domain in (MarkerPolicy(explode), MarkerPolicy(42)):
++            with self.subTest(hook=domain.after_create), patch.dict(
++                    commands.COMMAND_POLICIES, {'REPAIR': domain}), self.assertLogs('library_core.commands', 'ERROR'):
++                with self.assertRaises(DomainError) as error:
++                    execute('REPAIR', {'marker': str(domain.after_create)}, replace(
++                        self.context, request_id=str(uuid4())))
++            self.assertEqual((error.exception.code, error.exception.status), ('INTERNAL_ERROR', 500))
++            self.assertFalse(connections['default'].in_atomic_block)
++            self.assertEqual(self.counts(), (1, 1, 1, 1))
++
+     def test_replay_checks_receipt_before_policy_and_identity_names_are_not_digest(self):
+         result = execute('REPAIR', {'marker': 'same'}, self.context)
+         Operator.objects.filter(pk=self.operator.pk).update(name='另一快照名')
+diff --git a/loans/views.py b/loans/views.py
+index d779bc1..daea160 100644
+--- a/loans/views.py
++++ b/loans/views.py
+@@ -33,7 +33,7 @@ def beijing_display(instant):
+     return beijing_time(datetime.fromisoformat(instant)).strftime('%Y-%m-%d %H:%M:%S')
+ 
+ 
+-def failure(request, error, form=None):
++def failure(request, error, form=None, *, editable=None):
+     if error.code == 'AUTH_REQUIRED':
+         return redirect_to_login(request.get_full_path())
+     fields = [(key, value) for key, values in request.POST.lists()
+@@ -44,19 +44,26 @@ def failure(request, error, form=None):
+         attempted_id = None
+     name = getattr(request.resolver_match, 'url_name', None)
+     action = {'loan-records': '借阅记录查询', 'loan-renew': '续借',
+-              'loan-return': '归还', 'copy-repair': '修复', 'loan-lost': '遗失登记'}.get(name, '借出')
+-    back_url = 'copies' if name == 'copy-repair' else 'loans' if action == '借出' else 'loan-records'
++              'loan-return': '归还', 'copy-repair': '修复', 'loan-lost': '遗失登记',
++              'operation-undo': '撤销'}.get(name, '借出')
++    back_url = ('copies' if name == 'copy-repair' else 'history' if name == 'operation-undo'
++                else 'loans' if action == '借出' else 'loan-records')
+     context = {'error': error, 'submitted_fields': fields, 'attempted_id': attempted_id,
+                'retry_url': request.get_full_path(), 'action': action, 'back_url': back_url}
+     labels = {'copy_id': '实体册编号', 'student_id': '学生编号', 'loan_id': '借阅编号',
+               'request_id': '请求号', 'expected_versions': '资源版本',
+-              'return_condition': '归还状况', 'damage_note': '破损备注'}
++              'return_condition': '归还状况', 'damage_note': '破损备注',
++              'target_operation_id': '目标操作编号', 'reason': '撤销原因'}
+     validation = form.errors if form is not None else error.field_errors
+-    editable_fields = {'return_condition', 'damage_note'}
+-    if isinstance(form, ReturnForm) and error.code == 'INVALID_INPUT' and editable_fields.intersection(validation):
+-        context['editable_return_form'] = form
+-        context['submitted_fields'] = [(key, value) for key, value in fields if key not in editable_fields]
+-        validation = {key: value for key, value in validation.items() if key not in editable_fields}
++    if editable is None:
++        editable = {'return_condition', 'damage_note'} if isinstance(form, ReturnForm) else set()
++    candidates = set(editable)
++    chosen = candidates if (form is not None and error.code == 'INVALID_INPUT'
++                            and candidates & set(validation)) else set()
++    if chosen:
++        context['editable_fields'] = [form[field] for field in form.fields if field in chosen]
++        context['submitted_fields'] = [(key, value) for key, value in fields if key not in chosen]
++        validation = {key: value for key, value in validation.items() if key not in chosen}
+     context['validation_errors'] = [(labels.get(field, field), messages) for field, messages in validation.items()
+                                     if field != 'operator_id' or error.code != 'OPERATOR_REQUIRED']
+     if request.method == 'POST' and error.code == 'OPERATOR_REQUIRED':
+diff --git a/templates/history/undo_preview.html b/templates/history/undo_preview.html
+index 741921b..c7218cf 100644
+--- a/templates/history/undo_preview.html
++++ b/templates/history/undo_preview.html
+@@ -20,6 +20,7 @@
+ {% if snapshot.violations %}{% for violation in snapshot.violations %}<p>{{ violation.code }}：{{ violation.message }}</p>{% endfor %}
+ {% elif snapshot.can_undo %}<p>恢复后仍满足同册唯一在借、学生两册上限与册况限制。</p>
+ {% else %}<p>未执行恢复试算：请先解除上方阻断，或该操作本身不可撤销。</p>{% endif %}
+-<p>预览仅为只读判断，不作为提交授权；本页不提供提交表单。</p>
++<p>预览仅为只读判断，不作提交授权；提交时会重新核验版本、依赖与恢复试算。</p>
++{% if snapshot.can_undo %}<p><a href="{% url 'operation-undo' snapshot.operation_id %}">填写原因并撤销</a>（每次仅撤销这一笔）。</p>{% endif %}
+ {% endif %}
+ {% endblock %}
+diff --git a/templates/loans/error.html b/templates/loans/error.html
+index 10b2836..6a98157 100644
+--- a/templates/loans/error.html
++++ b/templates/loans/error.html
+@@ -8,7 +8,7 @@
+ {% if operator_choices_unavailable %}<p role="alert">暂无法加载管理员候选，请保留原表单，稍后沿用原号重试。</p>{% endif %}
+ <form method="post" action="{{ retry_url }}">{% csrf_token %}{% for key,value in submitted_fields %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+ {% if operator_form %}{{ operator_form.operator_id.as_field_group }}<button>声明管理员并重提本次请求</button>
+-{% elif editable_return_form %}{{ editable_return_form.return_condition.as_field_group }}{{ editable_return_form.damage_note.as_field_group }}<button>更正后提交本次请求</button>
++{% elif editable_fields %}{% for field in editable_fields %}{{ field.as_field_group }}{% endfor %}<button>更正后提交本次请求</button>
+ {% else %}<button>原样重试</button>{% endif %}</form>
+ </section>
+ {% if action != '借出' %}<p><a href="{% url back_url %}">返回查询并重新确认</a>；结果不确定时先查询原号收据，勿换号重试。</p>{% else %}<section><h2>独立的新借出</h2><p>仅在确认本次结果后，或确实要办理另一笔独立借出时，才开始新请求。资料变化须重新选择并确认；新请求不能代替结果不确定的原号重试。</p>
+diff --git a/history/commands.py b/history/commands.py
+new file mode 100644
+index 0000000..8f3d776
+--- /dev/null
++++ b/history/commands.py
+@@ -0,0 +1,208 @@
++"""The UNDO command: restore one operation's business fields from its snapshot.
++
++Undo is not "replay the inverse command". It never re-runs BORROW/RETURN/REPAIR
++eligibility, which would re-judge by today's date; it restores exactly the
++business fields the target recorded in ``before_fields``. Undoing a 12-15
++return therefore yields an overdue loan, not a return today.
++
++The dependency search and the restoration trial are re-run on ``default`` inside
++execute's own IMMEDIATE transaction (see ``history.undo.evaluate``), so a preview
++never authorises a submission and a concurrent write can only lose on versions,
++on the undo relation or on the SQLite lock. The target operation, its snapshots
++and its receipt are never modified; only current business rows and resource
++version counters move forward.
++"""
++from datetime import date, datetime
++
++from catalog.models import BookCopy
++from library_core.commands import Mutation
++from library_core.errors import DomainError, invalid
++from library_core.models import UndoRecord
++from library_core.serialization import MAX_ID
++from loans.models import Loan
++from students.models import Student
++from .undo import REASONS, evaluate
++
++KIND_LABELS = {'BORROW': '借出', 'RENEW': '续借', 'RETURN': '归还',
++               'MARK_LOST': '登记遗失', 'REPAIR': '修复'}
++# Contract codes only: a shape failure is INVALID_INPUT, contract violations keep
++# their own 409/404 codes. Nothing new is invented here.
++VIOLATION_ERRORS = {
++    'COPY_ALREADY_ON_LOAN': ('COPY_UNAVAILABLE', 409),
++    'COPY_ON_LOAN': ('COPY_UNAVAILABLE', 409),
++    'COPY_UNAVAILABLE': ('COPY_UNAVAILABLE', 409),
++    'STUDENT_LIMIT_REACHED': ('LIMIT_REACHED', 409),
++    'COPY_INACTIVE': ('NOT_FOUND', 404),
++    'STUDENT_INACTIVE': ('NOT_FOUND', 404),
++    'LOAN_MISSING': ('NOT_FOUND', 404),
++}
++
++
++def undo_payload(payload):
++    """Validate ``{target_operation_id, reason}`` without touching the database."""
++    if set(payload) != {'target_operation_id', 'reason'}:
++        raise invalid('撤销仅接受目标操作编号与撤销原因。')
++    target_operation_id = payload['target_operation_id']
++    if type(target_operation_id) is not int or not 0 < target_operation_id <= MAX_ID:
++        raise invalid('目标操作编号必须为正整数。', field='target_operation_id')
++    reason = payload['reason']
++    if type(reason) is not str:
++        raise invalid('撤销原因必须为文本。', field='reason')
++    if '\x00' in reason:
++        raise invalid('撤销原因不能包含空字符。', field='reason')
++    reason = reason.strip()
++    if not reason:
++        raise invalid('请填写撤销原因。', field='reason')
++    if len(reason) > 1000:
++        raise invalid('去除首尾空白后，撤销原因最多1000字符。', field='reason')
++    return {'target_operation_id': target_operation_id, 'reason': reason}
++
++
++class Undo:
++    def validate(self, payload):
++        return undo_payload(payload)
++
++    def apply(self, prepared, expected_versions, identity):
++        evaluation = evaluate(prepared['target_operation_id'], 'default', expected_versions)
++        _reject(evaluation)
++        return _restore(evaluation, prepared['reason'])
++
++
++def _reject(evaluation):
++    """Turn the shared judgment into contract errors, nothing else."""
++    code = evaluation.code
++    if code is None:
++        return
++    if code == 'ALREADY_UNDONE':
++        raise DomainError('ALREADY_UNDONE', REASONS[code], status=409)
++    if code == 'BLOCKED':
++        raise DomainError('DEPENDENCY_EXISTS', REASONS[code], status=409,
++                          blocking_operation_ids=[item['operation_id']
++                                                  for item in evaluation.blocking])
++    if code == 'VIOLATES_RULES':
++        mapped, status = VIOLATION_ERRORS[evaluation.violations[0]['code']]
++        message = '；'.join(dict.fromkeys(item['message'] for item in evaluation.violations))
++        raise DomainError(mapped, message, status=status)
++    # UNDO_NOT_REVERSIBLE / NOT_UNDOABLE_KIND / UNSUPPORTED_SCHEMA / UNSUPPORTED_SNAPSHOT
++    raise invalid(REASONS[code])
++
++
++def _restore(evaluation, reason):
++    target = evaluation.operation
++    before = evaluation.before
++    loan = _row(Loan, evaluation.loan_id)
++    copy = _row(BookCopy, evaluation.copy_id)
++    student = _row(Student, evaluation.student_id)
++    if target.kind in ('BORROW', 'RENEW', 'RETURN', 'MARK_LOST') and loan is None:
++        raise DomainError('NOT_FOUND', '借阅记录不存在，无法恢复在借。', status=404)
++    undo_before, undo_after = {}, {}
++    loan_key = f'LOAN:{loan.pk}' if loan is not None else None
++    copy_key = f'COPY:{copy.pk}' if copy is not None else None
++    if target.kind == 'BORROW':
++        # The loan never ended, so voiding it keeps ended_at empty.
++        _apply_row(undo_before, undo_after, loan_key, loan,
++                   {'status': str(Loan.Status.VOIDED)})
++    elif target.kind == 'RENEW':
++        snapshot = _snapshot(before, loan_key, ('due_on', 'renew_count'))
++        _apply_row(undo_before, undo_after, loan_key, loan,
++                   {'due_on': _as_date(snapshot['due_on']),
++                    'renew_count': _as_count(snapshot['renew_count'])})
++    elif target.kind in ('RETURN', 'MARK_LOST'):
++        prior = before.get(loan_key) or {}
++        _apply_row(undo_before, undo_after, loan_key, loan, {
++            'status': str(Loan.Status.ACTIVE), 'ended_at': None,
++            'return_condition': prior.get('return_condition'),
++            'damage_note': prior.get('damage_note')})
++        condition = (before.get(copy_key) or {}).get('condition')
++        if condition is not None:
++            _apply_row(undo_before, undo_after, copy_key, copy,
++                       {'condition': _as_condition(condition)})
++    elif target.kind == 'REPAIR':
++        _apply_row(undo_before, undo_after, copy_key, copy,
++                   {'condition': _as_condition(_snapshot(before, copy_key, ('condition',))['condition'])})
++
++    versions = {}
++    for prefix, row in (('LOAN', loan), ('COPY', copy), ('STUDENT', student)):
++        if row is None:
++            continue
++        key = f'{prefix}:{row.pk}'
++        row.version += 1
++        row.save(using='default', update_fields=sorted({*undo_after.get(key, {}), 'version'}))
++        versions[key] = row.version
++
++    def link(operation, identity):
++        # execute has already created the UNDO Operation and its resource rows;
++        # the unique target OneToOne is the last line against a double undo.
++        UndoRecord.objects.using('default').create(
++            target_operation_id=target.pk, undo_operation=operation, reason=reason,
++            account_id=identity.account_id, operator_id=identity.operator_id,
++            operator_name=identity.operator_name,
++            operator_student_no=identity.operator_student_no,
++            occurred_at=identity.occurred_at)
++
++    return Mutation(
++        before_fields=undo_before, after_fields=undo_after,
++        resources=tuple((relation.resource_type, relation.resource_id)
++                        for relation in evaluation.relations),
++        affected_ids={'copy_ids': [copy.pk] if copy is not None else [],
++                      'student_ids': [student.pk] if student is not None else [],
++                      'loan_ids': [loan.pk] if loan is not None else []},
++        versions=versions,
++        message=f'已撤销操作 #{target.pk}（{KIND_LABELS[target.kind]}）。',
++        after_create=link)
++
++
++def _row(model, pk):
++    if pk is None:
++        return None
++    return model.objects.using('default').filter(pk=pk).first()
++
++
++def _apply_row(before_out, after_out, key, row, values):
++    """Record only the fields the target actually changed, then set them."""
++    old, new = {}, {}
++    for name, value in values.items():
++        current = getattr(row, name)
++        if _json(current) == _json(value):
++            continue
++        old[name] = _json(current)
++        new[name] = _json(value)
++        setattr(row, name, value)
++    if new:
++        before_out[key], after_out[key] = old, new
++
++
++def _json(value):
++    if isinstance(value, datetime):
++        return value.isoformat()
++    if isinstance(value, date):
++        return value.isoformat()
++    return value
++
++
++def _snapshot(before, key, fields):
++    values = before.get(key) if key is not None else None
++    if not isinstance(values, dict) or any(field not in values for field in fields):
++        raise invalid('操作快照缺少可恢复的业务字段，拒绝恢复。')
++    return values
++
++
++def _as_date(value):
++    try:
++        if type(value) is not str:
++            raise ValueError()
++        return date.fromisoformat(value)
++    except ValueError:
++        raise invalid('操作快照的到期日无效，拒绝恢复。') from None
++
++
++def _as_count(value):
++    if type(value) is not int or value not in (0, 1):
++        raise invalid('操作快照的续借次数无效，拒绝恢复。')
++    return value
++
++
++def _as_condition(value):
++    if value not in BookCopy.Condition.values:
++        raise invalid('操作快照的实体册册况无效，拒绝恢复。')
++    return value
+diff --git a/history/forms.py b/history/forms.py
+new file mode 100644
+index 0000000..e99a122
+--- /dev/null
++++ b/history/forms.py
+@@ -0,0 +1,52 @@
++from uuid import uuid4
++
++from django import forms
++
++from accounts.forms import OperatorSelectionForm
++from library_core.errors import DomainError, invalid
++from library_core.serialization import MAX_ID, request_uuid, versions_object
++
++
++class UndoForm(OperatorSelectionForm):
++    """Reason plus the previewed request identity; the reason itself is parsed
++    by the UNDO policy so one authority trims and bounds it."""
++
++    target_operation_id = forms.CharField(widget=forms.HiddenInput, strip=False)
++    reason = forms.CharField(label='撤销原因', required=False, strip=False,
++        widget=forms.Textarea(attrs={'rows': 3}),
++        help_text='去除首尾空白后 1–1000 字符，写入收据与历史。')
++    request_id = forms.CharField(widget=forms.HiddenInput, strip=False)
++    expected_versions = forms.CharField(widget=forms.HiddenInput, initial='{}')
++
++    def __init__(self, *args, **kwargs):
++        super().__init__(*args, **kwargs)
++        if not self.is_bound:
++            self.initial['request_id'] = str(uuid4())
++
++    def clean_target_operation_id(self):
++        try:
++            return _identifier(self.cleaned_data['target_operation_id'])
++        except DomainError as error:
++            raise forms.ValidationError(error.message) from None
++
++    def clean_request_id(self):
++        try:
++            return request_uuid(self.cleaned_data['request_id'])
++        except DomainError as error:
++            raise forms.ValidationError(error.message) from None
++
++    def clean_expected_versions(self):
++        try:
++            return versions_object(self.cleaned_data['expected_versions'])
++        except DomainError as error:
++            raise forms.ValidationError(error.message) from None
++
++
++def _identifier(value):
++    if (type(value) is not str or not value.isascii() or not value.isdecimal()
++            or len(value) > 19):
++        raise invalid('操作编号必须为有界ASCII正整数。')
++    identifier = int(value)
++    if not 0 < identifier <= MAX_ID:
++        raise invalid('操作编号超出范围。')
++    return identifier
+diff --git a/history/tests/test_undo_command.py b/history/tests/test_undo_command.py
+new file mode 100644
+index 0000000..323dde9
+--- /dev/null
++++ b/history/tests/test_undo_command.py
+@@ -0,0 +1,836 @@
++"""Story 3.3: the UNDO command, exercised through the real product commands.
++
++Chains are built with BORROW/RENEW/RETURN/MARK_LOST/REPAIR so every snapshot,
++version bump and dependency relation is the one the product writes. Only the
++cases the I/O matrix frames as "current rows changed outside the write path"
++(a third ACTIVE loan for the same student, a copy returned to the shelf by hand,
++a deactivated resource) add rows through the ORM, because no command can.
++"""
++from concurrent.futures import ThreadPoolExecutor
++from contextlib import contextmanager
++from datetime import date, datetime, time, timedelta, timezone
++from pathlib import Path
++from threading import Barrier
++from unittest.mock import patch
++from urllib.parse import urlencode
++from uuid import uuid4
++
++from django.contrib.auth import get_user_model
++from django.contrib.auth.models import AnonymousUser
++from django.contrib.sessions.models import Session
++from django.db import connections
++from django.test import Client, TransactionTestCase
++from django.utils import timezone as django_timezone
++
++from accounts.models import Operator
++from accounts.operator_context import OperatorContext
++from accounts.tests.test_auth import FormParser
++from catalog.models import BookCopy
++from library_core.commands import execute
++from library_core.errors import DomainError
++from library_core.models import Operation, OperationResource, RequestReceipt, UndoRecord
++from library_core.queries import query
++from library_core.serialization import dumps, loads_object
++from loans.models import Loan
++from students.models import Student
++
++
++def instant(day):
++    """The UTC instant whose Beijing business date is ``day``."""
++    return datetime.combine(day, time(3), tzinfo=timezone.utc)
++
++
++DEFAULT_OPERATOR = object()
++
++
++class UndoFixture:
++    databases = {'default', 'read'}
++
++    def setUp(self):
++        self.account = get_user_model().objects.create_user('undo-shared')
++        self.operator = Operator.objects.create(name='撤销管理员', student_no='009')
++
++    # ---------------------------------------------------------------- fixtures
++    def copy(self, code='007', title='模拟图书'):
++        return BookCopy.objects.create(copy_code=code, title=title, author='作者')
++
++    def student(self, no='007', name='模拟学生', class_name='一班'):
++        return Student.objects.create(class_name=class_name, student_no=no, name=name)
++
++    def versions(self, copy_id=None, student_id=None, loan_id=None):
++        versions = {}
++        if copy_id is not None:
++            versions[f'COPY:{copy_id}'] = BookCopy.objects.get(pk=copy_id).version
++        if student_id is not None:
++            versions[f'STUDENT:{student_id}'] = Student.objects.get(pk=student_id).version
++        if loan_id is not None:
++            versions[f'LOAN:{loan_id}'] = Loan.objects.get(pk=loan_id).version
++        return versions
++
++    def target_versions(self, operation_id):
++        operation = Operation.objects.get(pk=operation_id)
++        resources = {relation.resource_type: relation.resource_id
++                     for relation in operation.resources.all()}
++        return self.versions(resources.get('COPY'), resources.get('STUDENT'),
++                             self.loan_id(operation))
++
++    @staticmethod
++    def loan_id(operation):
++        for text in (operation.after_fields, operation.before_fields):
++            for key in loads_object(text):
++                if key.startswith('LOAN:') and key[5:].isdigit():
++                    return int(key[5:])
++        return None
++
++    def state(self):
++        return tuple(list(model.objects.order_by('pk').values()) for model in (
++            Loan, BookCopy, Student, Operation, OperationResource, RequestReceipt, UndoRecord))
++
++    def active_loans(self, student):
++        return Loan.objects.filter(student=student, status='ACTIVE').count()
++
++    # ---------------------------------------------------------------- commands
++    def command(self, name, payload, versions, day, *, request_id=None,
++                account=None, operator=DEFAULT_OPERATOR):
++        context = OperatorContext(account or self.account,
++                                  self.operator.pk if operator is DEFAULT_OPERATOR else operator,
++                                  request_id or str(uuid4()), versions)
++        with patch('library_core.commands.server_now', return_value=instant(day)):
++            return execute(name, payload, context)
++
++    def borrow_copy(self, copy, student, day=date(2026, 12, 1), **kwargs):
++        result = self.command('BORROW', {'copy_id': copy.pk, 'student_id': student.pk},
++                              self.versions(copy.pk, student.pk), day, **kwargs)
++        return result['operation_id'], result['affected_ids']['loan_ids'][0]
++
++    def renew_loan(self, loan_id, day=date(2026, 12, 5), **kwargs):
++        loan = Loan.objects.get(pk=loan_id)
++        return self.command('RENEW', {'loan_id': loan_id},
++                            self.versions(loan.copy_id, loan.student_id, loan_id),
++                            day, **kwargs)['operation_id']
++
++    def return_loan(self, loan_id, day=date(2026, 12, 15), condition='GOOD', note='', **kwargs):
++        loan = Loan.objects.get(pk=loan_id)
++        payload = {'loan_id': loan_id, 'return_condition': condition, 'damage_note': note}
++        return self.command('RETURN', payload,
++                            self.versions(loan.copy_id, loan.student_id, loan_id),
++                            day, **kwargs)['operation_id']
++
++    def lose_loan(self, loan_id, day=date(2026, 12, 15), **kwargs):
++        loan = Loan.objects.get(pk=loan_id)
++        return self.command('MARK_LOST', {'loan_id': loan_id},
++                            self.versions(loan.copy_id, loan.student_id, loan_id),
++                            day, **kwargs)['operation_id']
++
++    def repair_copy(self, copy_id, day=date(2026, 12, 15), **kwargs):
++        return self.command('REPAIR', {'copy_id': copy_id}, self.versions(copy_id),
++                            day, **kwargs)['operation_id']
++
++    def undo_target(self, target_id, reason='录入错误', versions=None,
++                    day=date(2026, 12, 16), **kwargs):
++        if versions is None:
++            versions = self.target_versions(target_id)
++        return self.command('UNDO', {'target_operation_id': target_id, 'reason': reason},
++                            versions, day, **kwargs)
++
++    def reject(self, code, target_id, *, versions=None, reason='录入错误',
++               day=date(2026, 12, 16), field=None, status=None):
++        before = self.state()
++        with self.assertRaises(DomainError) as caught:
++            self.undo_target(target_id, reason=reason, versions=versions, day=day)
++        self.assertEqual(caught.exception.code, code)
++        if status is not None:
++            self.assertEqual(caught.exception.status, status)
++        if field is not None:
++            self.assertIn(field, caught.exception.field_errors)
++        self.assertEqual(self.state(), before)
++        return caught.exception
++
++    # ----------------------------------------------------------------- queries
++    def preview(self, operation_id):
++        return query('undo_preview', {'operation_id': operation_id}, self.account)
++
++    def loans_listing(self, day, **filters):
++        with patch('library_core.queries.server_now', return_value=instant(day)):
++            return query('loans', filters, self.account)
++
++    def history_listing(self, day, **filters):
++        with patch('library_core.queries.server_now', return_value=instant(day)):
++            return query('history', filters, self.account)
++
++    @contextmanager
++    def fault(self, point):
++        """Inject a failure at a write point inside execute's transaction."""
++        if point == 'undo_record':
++            with patch.object(UndoRecord, 'save', side_effect=RuntimeError('fault')):
++                yield
++            return
++        if point == 'receipt':
++            original = RequestReceipt.save
++
++            def fail_after_insert(receipt, *args, **kwargs):
++                original(receipt, *args, **kwargs)
++                raise RuntimeError('after receipt insert')
++
++            with patch.object(RequestReceipt, 'save', side_effect=fail_after_insert):
++                yield
++            return
++        raise AssertionError(point)
++
++
++class UndoCommandTests(UndoFixture, TransactionTestCase):
++    def test_ac331_payload_rules_and_identity_precede_any_write(self):
++        copy, student = self.copy(), self.student()
++        borrow, _ = self.borrow_copy(copy, student)
++        versions = self.target_versions(borrow)
++        cases = [
++            ({'target_operation_id': borrow, 'reason': '   '}, 'reason'),
++            ({'target_operation_id': borrow, 'reason': ' \u3000\n '}, 'reason'),
++            ({'target_operation_id': borrow, 'reason': '损' * 1001}, 'reason'),
++            ({'target_operation_id': borrow, 'reason': '损\x00失'}, 'reason'),
++            ({'target_operation_id': borrow, 'reason': 7}, 'reason'),
++            ({'target_operation_id': borrow, 'reason': None}, 'reason'),
++            ({'target_operation_id': 0, 'reason': '录入错误'}, 'target_operation_id'),
++            ({'target_operation_id': -1, 'reason': '录入错误'}, 'target_operation_id'),
++            ({'target_operation_id': True, 'reason': '录入错误'}, 'target_operation_id'),
++            ({'target_operation_id': str(borrow), 'reason': '录入错误'}, 'target_operation_id'),
++            ({'target_operation_id': borrow}, None),
++            ({'target_operation_id': borrow, 'reason': 'x', 'extra': 1}, None),
++        ]
++        for payload, field in cases:
++            with self.subTest(payload=payload):
++                before = self.state()
++                with self.assertRaises(DomainError) as caught:
++                    self.command('UNDO', payload, versions, date(2026, 12, 16))
++                self.assertEqual((caught.exception.code, caught.exception.status),
++                                 ('INVALID_INPUT', 400))
++                if field:
++                    self.assertIn(field, caught.exception.field_errors)
++                self.assertEqual(self.state(), before)
++        for account, operator, code, status in (
++                (AnonymousUser(), self.operator.pk, 'AUTH_REQUIRED', 401),
++                (self.account, None, 'OPERATOR_REQUIRED', 400)):
++            with self.assertRaises(DomainError) as caught:
++                self.command('UNDO', {'target_operation_id': borrow, 'reason': '录入错误'},
++                             versions, date(2026, 12, 16), account=account, operator=operator)
++            self.assertEqual((caught.exception.code, caught.exception.status), (code, status))
++        self.assertFalse(UndoRecord.objects.exists())
++        # The reason is trimmed for storage but kept as submitted for the digest.
++        result = self.undo_target(borrow, reason='  ' + '损' * 1000 + '  ')
++        self.assertEqual(UndoRecord.objects.get().reason, '损' * 1000)
++        self.assertEqual(loads_object(Operation.objects.get(pk=result['operation_id']).input),
++                         {'target_operation_id': borrow, 'reason': '  ' + '损' * 1000 + '  '})
++
++    def test_ac332_undo_borrow_voids_the_loan_releases_the_slot_and_audits(self):
++        copy, student = self.copy(), self.student()
++        borrow, loan_id = self.borrow_copy(copy, student)
++        self.assertEqual(self.active_loans(student), 1)
++        result = self.undo_target(borrow, reason='  选错学生  ')
++
++        loan = Loan.objects.get(pk=loan_id)
++        self.assertEqual((loan.status, loan.ended_at), ('VOIDED', None))
++        self.assertEqual((loan.return_condition, loan.damage_note), (None, None))
++        self.assertEqual(self.active_loans(student), 0)
++        self.assertEqual(result['affected_ids'], {'copy_ids': [copy.pk], 'student_ids': [student.pk],
++                                                 'loan_ids': [loan_id]})
++        self.assertEqual(result['versions'], {f'COPY:{copy.pk}': 3, f'STUDENT:{student.pk}': 3,
++                                              f'LOAN:{loan_id}': 2})
++        self.assertEqual(result['message'], f'已撤销操作 #{borrow}（借出）。')
++
++        operation = Operation.objects.get(pk=result['operation_id'])
++        self.assertEqual((operation.kind, operation.account_id, operation.operator_id,
++                          operation.operator_name, operation.operator_student_no),
++                         ('UNDO', self.account.pk, self.operator.pk, '撤销管理员', '009'))
++        self.assertEqual(operation.occurred_at, instant(date(2026, 12, 16)))
++        self.assertEqual(loads_object(operation.input),
++                         {'target_operation_id': borrow, 'reason': '  选错学生  '})
++        self.assertEqual(loads_object(operation.before_fields),
++                         {f'LOAN:{loan_id}': {'status': 'ACTIVE'}})
++        self.assertEqual(loads_object(operation.after_fields),
++                         {f'LOAN:{loan_id}': {'status': 'VOIDED'}})
++        self.assertEqual(set(operation.resources.values_list('resource_type', 'resource_id')),
++                         {('COPY', copy.pk), ('STUDENT', student.pk)})
++
++        record = UndoRecord.objects.get()
++        self.assertEqual((record.target_operation_id, record.undo_operation_id, record.reason),
++                         (borrow, operation.pk, '选错学生'))
++        self.assertEqual((record.account_id, record.operator_id, record.operator_name,
++                          record.operator_student_no, record.occurred_at),
++                         (self.account.pk, self.operator.pk, '撤销管理员', '009',
++                          instant(date(2026, 12, 16))))
++        self.assertEqual(query('request_receipt', {'request_id': result['request_id']},
++                               self.account)['result'], result)
++        # The target operation and its snapshot are untouched.
++        target = Operation.objects.get(pk=borrow)
++        self.assertEqual((target.kind, loads_object(target.before_fields),
++                          loads_object(target.after_fields)[f'LOAN:{loan_id}']['status']),
++                         ('BORROW', {}, 'ACTIVE'))
++        # The released slot is really available again on a later business day.
++        self.borrow_copy(copy, student, day=date(2026, 12, 17))
++        self.assertEqual(self.active_loans(student), 1)
++        self.assertEqual(self.preview(borrow)['cannot_undo_code'], 'ALREADY_UNDONE')
++
++    def test_ac333_undo_renew_restores_due_date_and_count_without_touching_slots(self):
++        copy, student = self.copy(), self.student()
++        _, loan_id = self.borrow_copy(copy, student, day=date(2026, 12, 1))
++        renew = self.renew_loan(loan_id, day=date(2026, 12, 5))
++        self.assertEqual((Loan.objects.get(pk=loan_id).due_on, Loan.objects.get(pk=loan_id).renew_count),
++                         (date(2026, 12, 22), 1))
++        result = self.undo_target(renew)
++        loan = Loan.objects.get(pk=loan_id)
++        self.assertEqual((loan.due_on, loan.renew_count, loan.status, loan.ended_at),
++                         (date(2026, 12, 15), 0, 'ACTIVE', None))
++        self.assertEqual(self.active_loans(student), 1)
++        self.assertEqual(result['versions'],
++                         {f'COPY:{copy.pk}': 4, f'STUDENT:{student.pk}': 4, f'LOAN:{loan_id}': 3})
++        self.assertEqual(loads_object(Operation.objects.get(pk=result['operation_id']).after_fields),
++                         {f'LOAN:{loan_id}': {'due_on': '2026-12-15', 'renew_count': 0}})
++        # Renewal eligibility is judged again by the business date of the new attempt.
++        self.renew_loan(loan_id, day=date(2026, 12, 13))
++        loan.refresh_from_db()
++        self.assertEqual((loan.due_on, loan.renew_count), (date(2026, 12, 22), 1))
++        with self.assertRaises(DomainError) as caught:
++            self.renew_loan(loan_id, day=date(2026, 12, 13))
++        self.assertEqual(caught.exception.code, 'RENEW_NOT_ALLOWED')
++        # The undo's own snapshot replays in 3.1 history: 12-22 back to 12-15.
++        item = next(entry for entry in self.history_listing(
++            date(2026, 12, 16), copy_code=copy.copy_code)['items']
++            if entry['operation_id'] == result['operation_id'])
++        self.assertEqual((item['kind'], item['before_due_on'], item['due_on']),
++                         ('UNDO', '2026-12-22', '2026-12-15'))
++
++    def test_ac334_undo_return_and_mark_lost_restore_an_overdue_active_loan(self):
++        cases = [('GOOD', '', 'RETURNED'), ('DAMAGED', '  封面撕裂  ', 'RETURNED'),
++                 (None, None, 'LOST')]
++        for index, (condition, note, end_method) in enumerate(cases):
++            with self.subTest(case=end_method, condition=condition):
++                copy = self.copy(code=f'10{index}')
++                student = self.student(no=f'10{index}')
++                _, loan_id = self.borrow_copy(copy, student, day=date(2026, 12, 1))
++                if condition is None:
++                    target = self.lose_loan(loan_id, day=date(2026, 12, 15))
++                else:
++                    target = self.return_loan(loan_id, day=date(2026, 12, 15),
++                                              condition=condition, note=note)
++                self.undo_target(target, day=date(2026, 12, 16))
++
++                loan = Loan.objects.get(pk=loan_id)
++                self.assertEqual((loan.status, loan.ended_at, loan.return_condition,
++                                  loan.damage_note), ('ACTIVE', None, None, None))
++                self.assertEqual(loan.due_on, date(2026, 12, 15))
++                self.assertEqual(BookCopy.objects.get(pk=copy.pk).condition, 'GOOD')
++                self.assertEqual(self.active_loans(student), 1)
++
++                item = next(entry for entry in self.loans_listing(
++                    date(2026, 12, 16), status='ACTIVE')['items'] if entry['loan_id'] == loan_id)
++                self.assertEqual((item['is_overdue'], item['overdue_days']), (True, 1))
++                with self.assertRaises(DomainError) as blocked:
++                    self.borrow_copy(self.copy(code=f'20{index}'), student,
++                                     day=date(2026, 12, 16))
++                self.assertEqual(blocked.exception.code, 'OVERDUE_BLOCKED')
++                with self.assertRaises(DomainError) as blocked:
++                    self.renew_loan(loan_id, day=date(2026, 12, 16))
++                self.assertEqual(blocked.exception.code, 'OVERDUE_BLOCKED')
++
++                # The original end facts survive in the immutable target snapshot.
++                history = next(entry for entry in self.history_listing(
++                    date(2026, 12, 16), copy_code=copy.copy_code)['items']
++                    if entry['operation_id'] == target)
++                self.assertEqual(history['end_method'], end_method)
++                self.assertEqual(history['damage_note'],
++                                 '封面撕裂' if condition == 'DAMAGED' else None)
++                self.assertEqual(history['return_condition'], condition)
++
++    def test_ac335_dependencies_block_and_unwind_one_operation_at_a_time(self):
++        copy = self.copy()
++        student = self.student()
++        _, loan_id = self.borrow_copy(copy, student, day=date(2026, 12, 1))
++        returned = self.return_loan(loan_id, day=date(2026, 12, 15),
++                                    condition='DAMAGED', note='封面破损')
++        repaired = self.repair_copy(copy.pk, day=date(2026, 12, 15))
++        other = self.student(no='008', name='另一位')
++        second_borrow, second_loan = self.borrow_copy(copy, other, day=date(2026, 12, 16))
++
++        blocked = self.reject('DEPENDENCY_EXISTS', returned, status=409)
++        self.assertEqual(blocked.blocking_operation_ids, [second_borrow, repaired])
++        self.assertIn('先逐笔撤销', blocked.message)
++        self.assertEqual([item['operation_id'] for item in
++                          self.preview(returned)['blocking_operations']],
++                         [second_borrow, repaired])
++
++        self.undo_target(second_borrow, day=date(2026, 12, 17))
++        self.assertEqual((Loan.objects.get(pk=second_loan).status,
++                          BookCopy.objects.get(pk=copy.pk).condition), ('VOIDED', 'GOOD'))
++        self.undo_target(repaired, day=date(2026, 12, 17))
++        self.assertEqual(BookCopy.objects.get(pk=copy.pk).condition, 'DAMAGED')
++        self.undo_target(returned, day=date(2026, 12, 17))
++        loan = Loan.objects.get(pk=loan_id)
++        self.assertEqual((loan.status, loan.return_condition, loan.damage_note,
++                          BookCopy.objects.get(pk=copy.pk).condition),
++                         ('ACTIVE', None, None, 'GOOD'))
++        # Three single undos, no cascade, and the borrow is still effective history.
++        self.assertEqual(UndoRecord.objects.count(), 3)
++        self.assertFalse(UndoRecord.objects.filter(target_operation_id=second_loan).exists())
++
++    def test_ac336_a_preview_never_authorises_a_stale_or_infeasible_write(self):
++        copy, student = self.copy(), self.student()
++        _, loan_id = self.borrow_copy(copy, student, day=date(2026, 12, 1))
++        returned = self.return_loan(loan_id, day=date(2026, 12, 15))
++        preview = self.preview(returned)
++        self.assertTrue(preview['can_undo'])
++        for code in ('008', '009'):
++            self.borrow_copy(self.copy(code=code), student, day=date(2026, 12, 15))
++        self.reject('STALE_VERSION', returned, versions=preview['versions'], status=409)
++        self.assertEqual(Loan.objects.get(pk=loan_id).status, 'RETURNED')
++        # A new request id with fresh versions hits the new dependencies instead.
++        self.reject('DEPENDENCY_EXISTS', returned, status=409)
++
++        # Trial-only refusals: current rows changed with no operation behind them.
++        limit_copy, limit_student = self.copy(code='011'), self.student(no='011')
++        _, limit_loan = self.borrow_copy(limit_copy, limit_student, day=date(2026, 12, 1))
++        limit_target = self.return_loan(limit_loan, day=date(2026, 12, 15))
++        for code in ('012', '013'):
++            Loan.objects.create(copy=self.copy(code=code), student=limit_student,
++                                borrowed_on=date(2026, 12, 16), due_on=date(2026, 12, 30))
++        self.assertEqual(self.reject('LIMIT_REACHED', limit_target, status=409).code,
++                         'LIMIT_REACHED')
++
++        duplicate_copy, duplicate_student = self.copy(code='014'), self.student(no='014')
++        _, duplicate_loan = self.borrow_copy(duplicate_copy, duplicate_student,
++                                             day=date(2026, 12, 1))
++        duplicate_target = self.return_loan(duplicate_loan, day=date(2026, 12, 15))
++        Loan.objects.create(copy=duplicate_copy, student=self.student(no='015', name='同册'),
++                            borrowed_on=date(2026, 12, 16), due_on=date(2026, 12, 30))
++        self.reject('COPY_UNAVAILABLE', duplicate_target, status=409)
++
++        for deactivate, label in (
++                (lambda row: BookCopy.objects.filter(pk=row.pk).update(is_effective=False),
++                 '实体册'),
++                (lambda row: Student.objects.filter(pk=row.pk).update(is_effective=False),
++                 '学生资料')):
++            index = len(label)
++            copy_row, student_row = self.copy(code=f'4{index}0'), self.student(no=f'4{index}0')
++            _, chain_loan = self.borrow_copy(copy_row, student_row, day=date(2026, 12, 1))
++            chain_target = self.return_loan(chain_loan, day=date(2026, 12, 15))
++            deactivate(copy_row if label == '实体册' else student_row)
++            error = self.reject('NOT_FOUND', chain_target, status=404)
++            self.assertIn(label, error.message)
++
++        copy_row, student_row = self.copy(code='450'), self.student(no='450')
++        _, chain_loan = self.borrow_copy(copy_row, student_row, day=date(2026, 12, 1))
++        chain_target = self.return_loan(chain_loan, day=date(2026, 12, 15))
++        versions = self.target_versions(chain_target)
++        Loan.objects.filter(pk=chain_loan).delete()
++        self.reject('NOT_FOUND', chain_target, versions=versions, status=404)
++        self.assertEqual(UndoRecord.objects.count(), 0)
++
++    def test_ac337_replay_conflict_already_undone_and_undo_of_undo(self):
++        copy, student = self.copy(), self.student()
++        borrow, _ = self.borrow_copy(copy, student)
++        request_id, versions = str(uuid4()), self.target_versions(borrow)
++        first = self.undo_target(borrow, reason='录错', versions=versions, request_id=request_id)
++        after_first = self.state()
++        self.assertEqual(self.command('UNDO', {'target_operation_id': borrow, 'reason': '录错'},
++                                      versions, date(2026, 12, 16), request_id=request_id), first)
++        self.assertEqual(self.state(), after_first)
++        with self.assertRaises(DomainError) as conflict:
++            self.command('UNDO', {'target_operation_id': borrow, 'reason': '录错  '},
++                         versions, date(2026, 12, 16), request_id=request_id)
++        self.assertEqual((conflict.exception.code, conflict.exception.status),
++                         ('IDEMPOTENCY_CONFLICT', 409))
++        self.assertEqual(self.state(), after_first)
++        # A new request id is refused by the undo relation, not by the versions.
++        self.reject('ALREADY_UNDONE', borrow, versions=versions, status=409)
++        # UNDO is itself not reversible.
++        error = self.reject('INVALID_INPUT', first['operation_id'], status=400)
++        self.assertIn('撤销操作本身不可撤销', error.message)
++        self.assertEqual(UndoRecord.objects.count(), 1)
++
++    def test_unknown_schema_and_non_restorable_kinds_never_write(self):
++        targets = self._five_kinds()
++        for kind, target in targets.items():
++            with self.subTest(kind=kind):
++                original = Operation.objects.get(pk=target)
++                legacy = Operation.objects.create(
++                    kind=kind, account=self.account, operator=self.operator,
++                    operator_name='撤销管理员', operator_student_no='009',
++                    occurred_at=original.occurred_at, input=dumps({'note': 'legacy'}),
++                    before_fields=original.before_fields, after_fields=original.after_fields,
++                    schema_version=2)
++                for relation in original.resources.all():
++                    OperationResource.objects.create(operation=legacy, resource_type=relation.resource_type,
++                                                     resource_id=relation.resource_id)
++                error = self.reject('INVALID_INPUT', legacy.pk, status=400)
++                self.assertIn('无法识别的快照版本', error.message)
++        register = Operation.objects.create(
++            kind='REGISTER_COPY', account=self.account, operator=self.operator,
++            operator_name='撤销管理员', operator_student_no='009',
++            occurred_at=instant(date(2026, 12, 1)), input='{}', before_fields='{}',
++            after_fields='{}', schema_version=1)
++        error = self.reject('INVALID_INPUT', register.pk, versions={}, status=400)
++        self.assertIn('不在逐笔撤销范围内', error.message)
++        bare = Operation.objects.create(
++            kind='BORROW', account=self.account, operator=self.operator,
++            operator_name='撤销管理员', operator_student_no='009',
++            occurred_at=instant(date(2026, 12, 1)), input='{}', before_fields='{}',
++            after_fields='{}', schema_version=1)
++        error = self.reject('INVALID_INPUT', bare.pk, versions={}, status=400)
++        self.assertIn('快照缺少', error.message)
++
++    def _five_kinds(self):
++        """One independent, currently undoable target per undoable kind."""
++        targets = {}
++        for index, kind in enumerate(('BORROW', 'RENEW', 'RETURN', 'MARK_LOST', 'REPAIR')):
++            copy = self.copy(code=f'30{index}')
++            student = self.student(no=f'30{index}')
++            borrow, loan_id = self.borrow_copy(copy, student, day=date(2026, 12, 1))
++            if kind == 'BORROW':
++                targets[kind] = borrow
++            elif kind == 'RENEW':
++                targets[kind] = self.renew_loan(loan_id, day=date(2026, 12, 5))
++            elif kind == 'RETURN':
++                targets[kind] = self.return_loan(loan_id, day=date(2026, 12, 15),
++                                                 condition='DAMAGED', note='封面破损')
++            elif kind == 'MARK_LOST':
++                targets[kind] = self.lose_loan(loan_id, day=date(2026, 12, 15))
++            else:
++                self.return_loan(loan_id, day=date(2026, 12, 15),
++                                 condition='DAMAGED', note='封面破损')
++                targets[kind] = self.repair_copy(copy.pk, day=date(2026, 12, 15))
++        return targets
++
++    def test_ac339_injected_write_faults_roll_back_and_the_same_request_can_retry(self):
++        targets = self._five_kinds()
++        independent = self.undo_target(targets['BORROW'], reason='先撤销一笔')
++        baseline = self.state()
++        for kind, target in targets.items():
++            if kind == 'BORROW':
++                continue
++            for point in ('undo_record', 'receipt'):
++                with self.subTest(kind=kind, point=point):
++                    versions = self.target_versions(target)
++                    with self.fault(point), self.assertLogs('library_core.commands', 'ERROR'):
++                        with self.assertRaises(DomainError) as caught:
++                            self.command('UNDO', {'target_operation_id': target, 'reason': '录错'},
++                                         versions, date(2026, 12, 16))
++                    self.assertEqual((caught.exception.code, caught.exception.status),
++                                     ('INTERNAL_ERROR', 500))
++                    self.assertEqual(self.state(), baseline)
++        self.assertEqual(UndoRecord.objects.count(), 1)
++        self.assertEqual(UndoRecord.objects.get().undo_operation_id, independent['operation_id'])
++        # After a fault the same request id retries cleanly.
++        for kind in ('RENEW', 'RETURN', 'MARK_LOST', 'REPAIR'):
++            target = targets[kind]
++            versions = self.target_versions(target)
++            request_id = str(uuid4())
++            with self.fault('receipt'), self.assertLogs('library_core.commands', 'ERROR'):
++                with self.assertRaises(DomainError):
++                    self.command('UNDO', {'target_operation_id': target, 'reason': '录错'},
++                                 versions, date(2026, 12, 16), request_id=request_id)
++            result = self.command('UNDO', {'target_operation_id': target, 'reason': '录错'},
++                                  versions, date(2026, 12, 16), request_id=request_id)
++            self.assertEqual(UndoRecord.objects.filter(
++                target_operation_id=target).get().undo_operation_id, result['operation_id'])
++
++    def test_ac338_two_connections_undo_the_same_renewal_exactly_once(self):
++        self.assertTrue(Path(connections['default'].settings_dict['NAME']).is_file())
++        copy, student = self.copy(), self.student()
++        _, loan_id = self.borrow_copy(copy, student, day=date(2026, 12, 1))
++        renew = self.renew_loan(loan_id, day=date(2026, 12, 5))
++        versions = self.target_versions(renew)
++        barrier = Barrier(2, timeout=5)
++
++        def submit(request_id):
++            connection = connections['default']
++            connection.ensure_connection()
++            identifier = id(connection.connection)
++            context = OperatorContext(self.account, self.operator.pk, request_id, versions)
++            try:
++                barrier.wait()
++                return identifier, execute('UNDO', {'target_operation_id': renew,
++                                                    'reason': '录错'}, context)
++            except DomainError as error:
++                return identifier, error.code
++            finally:
++                connections.close_all()
++
++        with patch('library_core.commands.server_now',
++                   return_value=instant(date(2026, 12, 16))), \
++                ThreadPoolExecutor(max_workers=2) as pool:
++            outcomes = [future.result(timeout=15) for future in
++                        [pool.submit(submit, str(uuid4())) for _ in range(2)]]
++        self.assertEqual(len({identifier for identifier, _ in outcomes}), 2)
++        self.assertEqual(sum(isinstance(value, dict) for _, value in outcomes), 1)
++        self.assertIn([value for _, value in outcomes if isinstance(value, str)][0],
++                      {'STALE_VERSION', 'ALREADY_UNDONE', 'BUSY'})
++        loan = Loan.objects.get(pk=loan_id)
++        self.assertEqual((loan.due_on, loan.renew_count, loan.status),
++                         (date(2026, 12, 15), 0, 'ACTIVE'))
++        self.assertEqual(self.target_versions(renew)[f'LOAN:{loan_id}'], 3)
++        self.assertEqual(UndoRecord.objects.count(), 1)
++        self.assertEqual(RequestReceipt.objects.filter(operation__kind='UNDO').count(), 1)
++
++    def test_restart_then_replay_reads_back_the_persisted_undo(self):
++        copy, student = self.copy(), self.student()
++        borrow, loan_id = self.borrow_copy(copy, student)
++        request_id, versions = str(uuid4()), self.target_versions(borrow)
++        result = self.undo_target(borrow, reason='重启前撤销', versions=versions,
++                                  request_id=request_id)
++        connections.close_all()  # every pooled connection dropped: next read is a fresh open
++        self.assertEqual(Loan.objects.get(pk=loan_id).status, 'VOIDED')
++        record = UndoRecord.objects.get()
++        self.assertEqual((record.target_operation_id, record.undo_operation_id, record.reason),
++                         (borrow, result['operation_id'], '重启前撤销'))
++        self.assertEqual(self.preview(result['operation_id'])['cannot_undo_code'],
++                         'UNDO_NOT_REVERSIBLE')
++        self.assertEqual(self.preview(borrow)['undo_record']['reason'], '重启前撤销')
++        self.assertEqual(query('request_receipt', {'request_id': request_id},
++                               self.account)['result'], result)
++        self.assertEqual(self.undo_target(borrow, reason='重启前撤销', versions=versions,
++                                          request_id=request_id), result)
++        self.assertEqual((Operation.objects.count(), UndoRecord.objects.count()), (2, 1))
++
++
++class UndoHttpTests(UndoFixture, TransactionTestCase):
++    def setUp(self):
++        super().setUp()
++        self.client = Client(enforce_csrf_checks=True)
++        self.copy_row = self.copy()
++        self.student_row = self.student()
++        self.borrow, self.loan_pk = self.borrow_copy(self.copy_row, self.student_row,
++                                                     day=date(2026, 12, 1))
++        self.url = f'/operations/{self.borrow}/undo'
++
++    def token(self):
++        self.client.get('/login')
++        return self.client.cookies['csrftoken'].value
++
++    @staticmethod
++    def hidden_fields(response):
++        parser = FormParser()
++        parser.feed(response.content.decode())
++        return parser.forms[0]['hidden']
++
++    def test_anonymous_and_logged_out_submissions_redirect_to_login(self):
++        page = self.client.get(self.url)
++        self.assertEqual(page.status_code, 302)
++        self.assertIn('/login', page['Location'])
++        self.assertEqual(self.client.post(self.url, {'csrfmiddlewaretoken': self.token()}
++                                          ).status_code, 302)
++        self.client.force_login(self.account)
++        self.assertEqual(self.client.get(self.url).status_code, 200)
++        self.client.logout()
++        self.assertEqual(self.client.get(self.url).status_code, 302)
++        logged_out = self.client.post(self.url, {'csrfmiddlewaretoken': self.token()})
++        self.assertEqual(logged_out.status_code, 302)
++        self.assertIn('/login', logged_out['Location'])
++        self.client.force_login(self.account)
++        Session.objects.update(expire_date=django_timezone.now() - timedelta(seconds=1))
++        self.assertEqual(self.client.get(self.url).status_code, 302)
++        self.assertEqual(self.client.post(self.url, {'csrfmiddlewaretoken': self.token()}
++                                          ).status_code, 302)
++        self.assertFalse(UndoRecord.objects.exists())
++
++    def test_missing_or_foreign_csrf_is_rejected(self):
++        self.client.force_login(self.account)
++        self.assertEqual(self.client.post(self.url, {'reason': '录错'}).status_code, 403)
++        fields = self.hidden_fields(self.client.get(self.url))
++        foreign = Client(enforce_csrf_checks=True)
++        foreign.force_login(self.account)
++        stolen = self.token()
++        self.assertEqual(foreign.post(self.url, dict(fields, reason='录错',
++                                                     csrfmiddlewaretoken=stolen)).status_code, 403)
++        self.assertFalse(UndoRecord.objects.exists())
++
++    def test_confirmation_page_renders_the_previewed_identity(self):
++        self.client.force_login(self.account)
++        page = self.client.get(self.url)
++        self.assertEqual(page.status_code, 200)
++        content = page.content.decode()
++        self.assertIn('确认撤销', content)
++        self.assertIn('实体册 007 模拟图书（完好）', content)
++        self.assertIn('学生 一班 007 模拟学生', content)
++        self.assertIn('可以撤销', content)
++        self.assertIn('<textarea', content)
++        self.assertIn('operator_id', content)
++        fields = self.hidden_fields(page)
++        self.assertEqual(fields['target_operation_id'], str(self.borrow))
++        self.assertEqual(loads_object(fields['expected_versions']),
++                         {f'COPY:{self.copy_row.pk}': 2, f'STUDENT:{self.student_row.pk}': 2,
++                          f'LOAN:{self.loan_pk}': 1})
++        self.assertEqual(self.client.get(self.url + '?x=1').status_code, 400)
++        self.assertEqual(self.client.post(self.url, {'reason': '录错'}).status_code, 403)
++
++    def test_non_undoable_targets_render_without_a_form(self):
++        self.client.force_login(self.account)
++        self.undo_target(self.borrow)
++        page = self.client.get(self.url)
++        content = page.content.decode()
++        self.assertEqual(page.status_code, 200)
++        self.assertIn('ALREADY_UNDONE', content)
++        self.assertNotIn('<form', content)
++        undo_operation = Operation.objects.get(kind='UNDO')
++        page = self.client.get(f'/operations/{undo_operation.pk}/undo')
++        self.assertEqual(page.status_code, 200)
++        self.assertNotIn('<form', page.content.decode())
++
++    def test_post_rejects_unknown_duplicate_and_mismatched_fields_without_writes(self):
++        self.client.force_login(self.account)
++        fields = self.hidden_fields(self.client.get(self.url))
++        before = self.state()
++        response = self.client.post(self.url, dict(fields, reason='录错', unknown='1'))
++        self.assertEqual(response.status_code, 400)
++        duplicated = urlencode([
++            ('csrfmiddlewaretoken', fields['csrfmiddlewaretoken']),
++            ('target_operation_id', fields['target_operation_id']),
++            ('target_operation_id', fields['target_operation_id']),
++            ('reason', '录错'), ('request_id', fields['request_id']),
++            ('expected_versions', fields['expected_versions']),
++            ('operator_id', str(self.operator.pk))])
++        response = self.client.post(self.url, duplicated,
++                                    content_type='application/x-www-form-urlencoded')
++        self.assertEqual(response.status_code, 400)
++        response = self.client.post(self.url, dict(fields, reason='录错',
++                                                   target_operation_id=str(self.borrow + 1),
++                                                   operator_id=str(self.operator.pk)))
++        self.assertEqual(response.status_code, 400)
++        self.assertIn('目标操作编号与地址不一致', response.content.decode())
++        self.assertEqual(self.state(), before)
++
++    def test_post_without_operator_keeps_the_request_id_and_writes_nothing(self):
++        self.client.force_login(self.account)
++        fields = self.hidden_fields(self.client.get(self.url))
++        before = self.state()
++        response = self.client.post(self.url, dict(fields, reason='录错'))
++        self.assertContains(response, 'OPERATOR_REQUIRED', status_code=400)
++        retry = self.hidden_fields(response)
++        self.assertEqual(retry['request_id'], fields['request_id'])
++        self.assertEqual(retry['reason'], '录错')
++        self.assertEqual(self.state(), before)
++
++    def test_post_with_a_blank_reason_corrects_the_same_request(self):
++        self.client.force_login(self.account)
++        fields = self.hidden_fields(self.client.get(self.url))
++        fields['operator_id'] = str(self.operator.pk)
++        before = self.state()
++        blank = self.client.post(self.url, dict(fields, reason='   '))
++        self.assertContains(blank, '请填写撤销原因', status_code=400)
++        self.assertContains(blank, '<textarea', status_code=400)
++        corrected = self.hidden_fields(blank)
++        self.assertEqual(corrected['request_id'], fields['request_id'])
++        self.assertNotIn('reason', corrected)
++        self.assertEqual(self.state(), before)
++        too_long = self.client.post(self.url, dict(fields, reason='损' * 1001))
++        self.assertContains(too_long, '最多1000字符', status_code=400)
++        self.assertEqual(self.state(), before)
++        success = self.client.post(self.url, dict(corrected, reason='选错册'))
++        self.assertEqual(success.status_code, 303)
++        self.assertEqual(success['Location'],
++                         f'/requests/{fields["request_id"]}')
++        self.assertEqual(loads_object(UndoRecord.objects.get().undo_operation.input),
++                         {'target_operation_id': self.borrow, 'reason': '选错册'})
++
++    def test_post_success_redirects_to_the_receipt_and_replays_idempotently(self):
++        self.client.force_login(self.account)
++        fields = self.hidden_fields(self.client.get(self.url))
++        fields['operator_id'] = str(self.operator.pk)
++        with patch('library_core.commands.server_now',
++                   return_value=instant(date(2026, 12, 12))):
++            response = self.client.post(self.url, dict(fields, reason='录错借出'))
++        self.assertEqual(response.status_code, 303)
++        location = response['Location']
++        self.assertEqual(location, f'/requests/{fields["request_id"]}')
++        receipt = self.client.get(location)
++        self.assertContains(receipt, f'已撤销操作 #{self.borrow}（借出）。')
++        self.assertContains(receipt, str(self.loan_pk))
++        self.assertEqual(Loan.objects.get(pk=self.loan_pk).status, 'VOIDED')
++        record = UndoRecord.objects.get()
++        self.assertEqual((record.operator_name, record.operator_student_no, record.reason),
++                         ('撤销管理员', '009', '录错借出'))
++        self.assertEqual(record.occurred_at, instant(date(2026, 12, 12)))
++        # The response may be lost: the same request returns the original receipt.
++        self.assertEqual(self.client.post(self.url, dict(fields, reason='录错借出'))['Location'],
++                         location)
++        self.assertEqual((Operation.objects.filter(kind='UNDO').count(),
++                          UndoRecord.objects.count()), (1, 1))
++        after = self.client.get(self.url)
++        self.assertContains(after, 'ALREADY_UNDONE')
++        self.assertNotContains(after, '<form')
++        self.assertEqual(self.client.post(self.url, dict(fields, reason='录错借出  ')).status_code,
++                         409)
++        history = self.client.get('/history')
++        self.assertContains(history, f'#{record.undo_operation_id} 撤销')
++        self.assertContains(history, '（已撤销）')
++        self.assertContains(history, '录错借出')
++
++    def test_post_dependency_conflict_keeps_the_request_and_input(self):
++        self.client.force_login(self.account)
++        fields = self.hidden_fields(self.client.get(self.url))
++        fields['operator_id'] = str(self.operator.pk)
++        # A later borrow for the same student appears after the page was rendered.
++        second, _ = self.borrow_copy(self.copy(code='099'), self.student_row,
++                                     day=date(2026, 12, 5))
++        # Fresh versions but a live dependency: the dependency is what refuses.
++        fields['expected_versions'] = dumps(self.target_versions(self.borrow))
++        before = self.state()
++        response = self.client.post(self.url, dict(fields, reason='录错'))
++        self.assertContains(response, 'DEPENDENCY_EXISTS', status_code=409)
++        self.assertContains(response, '先逐笔撤销', status_code=409)
++        retry = self.hidden_fields(response)
++        self.assertEqual(retry['request_id'], fields['request_id'])
++        self.assertEqual(retry['reason'], '录错')
++        self.assertEqual(self.state(), before)
++        # Undoing the later borrow releases the chain for the same request id.
++        self.undo_target(second)
++        retry['expected_versions'] = dumps(self.target_versions(self.borrow))
++        self.assertEqual(self.client.post(self.url, dict(retry))['Location'],
++                         f'/requests/{fields["request_id"]}')
++
++    def test_post_with_stale_versions_is_refused(self):
++        copy, student = self.copy(code='050'), self.student(no='050')
++        _, loan_id = self.borrow_copy(copy, student, day=date(2026, 12, 1))
++        returned = self.return_loan(loan_id, day=date(2026, 12, 15))
++        self.client.force_login(self.account)
++        url = f'/operations/{returned}/undo'
++        fields = self.hidden_fields(self.client.get(url))
++        fields['operator_id'] = str(self.operator.pk)
++        self.borrow_copy(self.copy(code='051'), student, day=date(2026, 12, 15))
++        before = self.state()
++        response = self.client.post(url, dict(fields, reason='录错'))
++        self.assertContains(response, 'STALE_VERSION', status_code=409)
++        self.assertEqual(self.state(), before)
++        self.assertEqual(Loan.objects.get(pk=loan_id).status, 'RETURNED')
++
++    def test_post_reselects_a_deactivated_operator_with_the_original_request(self):
++        second_operator = Operator.objects.create(name='另一位管理员', student_no='010')
++        self.client.force_login(self.account)
++        fields = self.hidden_fields(self.client.get(self.url))
++        fields['operator_id'] = str(self.operator.pk)
++        before = self.state()
++
++        def deactivate(*args, **kwargs):
++            from accounts.operator_context import build_operator_context
++            context = build_operator_context(*args, **kwargs)
++            Operator.objects.filter(pk=self.operator.pk).update(active=False)
++            return context
++
++        with patch('history.views.build_operator_context', side_effect=deactivate):
++            rejected = self.client.post(self.url, dict(fields, reason='录错'))
++        self.assertContains(rejected, 'OPERATOR_REQUIRED', status_code=400)
++        retry = self.hidden_fields(rejected)
++        self.assertNotIn('operator_id', retry)
++        self.assertEqual(retry['request_id'], fields['request_id'])
++        self.assertEqual(self.state(), before)
++        Operator.objects.filter(pk=self.operator.pk).update(active=True)
++        done = self.client.post(self.url, dict(retry, operator_id=str(second_operator.pk),
++                                               reason='录错'))
++        self.assertEqual(done.status_code, 303)
++        self.assertEqual(UndoRecord.objects.get().operator_id, second_operator.pk)
++
++    def test_preview_links_to_the_confirmation_page(self):
++        self.client.force_login(self.account)
++        preview = self.client.get(f'/history/{self.borrow}/undo-preview')
++        self.assertContains(preview, self.url)
++        self.assertContains(preview, '填写原因并撤销')
++        self.assertNotContains(preview, '<form')
++        self.assertNotContains(preview, '<button')
+diff --git a/templates/history/undo_confirm.html b/templates/history/undo_confirm.html
+new file mode 100644
+index 0000000..d5397a8
+--- /dev/null
++++ b/templates/history/undo_confirm.html
+@@ -0,0 +1,23 @@
++{% extends "base.html" %}
++{% block title %}确认撤销{% endblock %}
++{% block content %}
++<h1>确认撤销</h1>
++<p><a href="{% url 'history-undo-preview' snapshot.operation_id %}">返回撤销预览</a> · <a href="{% url 'history' %}">返回借阅历史</a></p>
++<h2>操作 #{{ snapshot.operation_id }} {{ kind_label }}</h2>
++<p>经办时刻 {{ snapshot.occurred_at }}（北京时间）；业务日期 {{ snapshot.today }}；快照版本 {{ snapshot.schema_version }}；预览时间 {{ snapshot.as_of }}（UTC）</p>
++<p>当前资料：{{ copy_label }}；{{ student_label }}；借阅 #{{ snapshot.loan_id|default_if_none:"—" }}</p>
++<p>当前版本：{% for key, version in versions %}{{ key }}={{ version }}{% if not forloop.last %}；{% endif %}{% empty %}—{% endfor %}</p>
++<p>结论：{% if snapshot.can_undo %}可以撤销{% else %}不可撤销（{{ snapshot.cannot_undo_code }}）{% endif %}。{{ snapshot.cannot_undo_message }}</p>
++{% if undo_record %}<p>已于 {{ undo_record.occurred_at }} 被 #{{ undo_record.undo_operation_id }} 撤销：{{ undo_record.reason }}；{{ undo_record.operator_name }} {{ undo_record.operator_student_no }}</p>{% endif %}
++{% if snapshot.can_undo %}
++<p>本次请求号 <code>{{ form.request_id.value }}</code>。若结果不明确，可<a href="{% url 'request-receipt' form.request_id.value %}">查询本次收据</a>。</p>
++<form method="post" action="{% url 'operation-undo' snapshot.operation_id %}">
++  {% csrf_token %}
++  {{ form.target_operation_id }}{{ form.request_id }}{{ form.expected_versions }}
++  {{ form.reason.as_field_group }}
++  {% include 'accounts/_operator_field.html' %}
++  <button type="submit">确认撤销这一笔</button>
++</form>
++<p>撤销只回退这一笔实际修改过的业务字段，不级联、不复活已撤销操作；提交时重新核验版本与后续依赖。</p>
++{% else %}<p>该操作当前不可撤销，本页不提供提交表单。</p>{% endif %}
++{% endblock %}

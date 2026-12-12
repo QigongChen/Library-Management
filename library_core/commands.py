@@ -34,6 +34,11 @@ class Mutation:
         'copy_ids': [], 'student_ids': [], 'loan_ids': []})
     versions: dict = field(default_factory=dict)
     message: str = '操作成功。'
+    # Optional callable(operation, identity) run after this operation and its
+    # resource rows exist and before the receipt: the only place a policy can
+    # append a row that must reference the operation execute just created
+    # (UndoRecord.undo_operation) inside the same IMMEDIATE transaction.
+    after_create: object = None
 
 
 def _validate_mutation(mutation):
@@ -56,6 +61,8 @@ def _validate_mutation(mutation):
         versions_object(mutation.versions)
     except DomainError:
         raise TypeError('Invalid mutation versions') from None
+    if mutation.after_create is not None and not callable(mutation.after_create):
+        raise TypeError('Invalid after_create hook')
 
 
 def _is_busy(error):
@@ -137,6 +144,8 @@ def _execute(command_name, payload, context):
         OperationResource.objects.using('default').bulk_create([
             OperationResource(operation=operation, resource_type=kind, resource_id=resource_id)
             for kind, resource_id in mutation.resources])
+        if mutation.after_create is not None:
+            mutation.after_create(operation, identity)
         result = {'operation_id': operation.pk, 'request_id': request_id,
                   'affected_ids': mutation.affected_ids, 'versions': versions_object(mutation.versions),
                   'message': mutation.message}

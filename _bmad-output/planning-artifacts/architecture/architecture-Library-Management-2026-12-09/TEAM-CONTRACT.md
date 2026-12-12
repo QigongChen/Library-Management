@@ -54,6 +54,8 @@ REGISTER_COPY/REGISTER_STUDENT若重新生效旧ID，还必须在payload提交�
 
 CommandResult固定为`{operation_id, request_id, affected_ids, versions, message}`。DomainError固定为`{code, message, field_errors, blocking_operation_ids, retryable}`；内部错误和SQL不得直接展示。业务拒绝不产生成功Operation/收据。
 
+共享写核心为“操作建好后追加关联行”提供一个可选钩子`Mutation.after_create(operation, identity)`：在Operation及其OperationResource写入后、RequestReceipt写入前、仍在同一IMMEDIATE事务内调用；未设置时行为与此前完全一致。它存在的唯一理由是`UndoRecord.undo_operation`必须引用execute刚创建的Operation，而策略在Operation存在前就返回了Mutation。目前仅UNDO使用，签名与调用点见`library_core/commands.py`。
+
 `expected_versions`和返回的`versions`均为对象，键为`COPY:正整数ID`、`STUDENT:正整数ID`或`LOAN:正整数ID`，值为正整数；例如`{"COPY:12":3,"STUDENT:8":2}`。HTML隐藏域存该对象的JSON，由统一表单解析器验证，不接受数组形式。`affected_ids`固定为`{copy_ids:[],student_ids:[],loan_ids:[]}`；空项保留。`field_errors`是字段名到错误字符串数组的对象，非字段错误用`__all__`；`blocking_operation_ids`是整数数组；retryable为布尔值。request_id为标准带连字符UUID字符串。
 
 错误优先级：身份／CSRF→基本格式→已有收据及摘要→资源存在性→版本→依赖→领域规则。错误码：AUTH_REQUIRED、OPERATOR_REQUIRED、INVALID_INPUT、NOT_FOUND、IDEMPOTENCY_CONFLICT、STALE_VERSION、DEPENDENCY_EXISTS、COPY_UNAVAILABLE、LIMIT_REACHED、OVERDUE_BLOCKED、RENEW_NOT_ALLOWED、ALREADY_ENDED、ALREADY_UNDONE、BUSY、INTERNAL_ERROR。版本冲突后刷新再判断领域原因，不让旧表单强制成功。

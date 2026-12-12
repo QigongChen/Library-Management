@@ -301,7 +301,7 @@ class UndoPreviewViewTests(UndoFixture, TransactionTestCase):
         self.assertEqual(api.status_code, 401)
         self.assertNotIn(self.copy.copy_code, api.content.decode())
 
-    def test_page_and_api_render_without_submit_controls(self):
+    def test_page_and_api_render_without_submit_form(self):
         self.client.force_login(self.account)
         page = self.client.get(f'/history/{self.borrow.pk}/undo-preview')
         self.assertEqual(page.status_code, 200)

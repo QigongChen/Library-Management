@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}确认撤销{% endblock %}
+{% block content %}
+<h1>确认撤销</h1>
+<p><a href="{% url 'history-undo-preview' snapshot.operation_id %}">返回撤销预览</a> · <a href="{% url 'history' %}">返回借阅历史</a></p>
+<h2>操作 #{{ snapshot.operation_id }} {{ kind_label }}</h2>
+<p>经办时刻 {{ snapshot.occurred_at }}（北京时间）；业务日期 {{ snapshot.today }}；快照版本 {{ snapshot.schema_version }}；预览时间 {{ snapshot.as_of }}（UTC）</p>
+<p>当前资料：{{ copy_label }}；{{ student_label }}；借阅 #{{ snapshot.loan_id|default_if_none:"—" }}</p>
+<p>当前版本：{% for key, version in versions %}{{ key }}={{ version }}{% if not forloop.last %}；{% endif %}{% empty %}—{% endfor %}</p>
+<p>结论：{% if snapshot.can_undo %}可以撤销{% else %}不可撤销（{{ snapshot.cannot_undo_code }}）{% endif %}。{{ snapshot.cannot_undo_message }}</p>
+{% if undo_record %}<p>已于 {{ undo_record.occurred_at }} 被 #{{ undo_record.undo_operation_id }} 撤销：{{ undo_record.reason }}；{{ undo_record.operator_name }} {{ undo_record.operator_student_no }}</p>{% endif %}
+{% if restore_note %}<p role="status">{{ restore_note }}</p>{% endif %}
+{% if snapshot.can_undo %}
+<p>本次请求号 <code>{{ form.request_id.value }}</code>。若结果不明确，可<a href="{% url 'request-receipt' form.request_id.value %}">查询本次收据</a>。</p>
+<form method="post" action="{% url 'operation-undo' snapshot.operation_id %}">
+  {% csrf_token %}
+  {{ form.target_operation_id }}{{ form.request_id }}{{ form.expected_versions }}
+  {{ form.reason.as_field_group }}
+  {% include 'accounts/_operator_field.html' %}
+  <button type="submit">确认撤销这一笔</button>
+</form>
+<p>撤销只回退这一笔实际修改过的业务字段，不级联、不复活已撤销操作；提交时重新核验版本与后续依赖。</p>
+{% else %}<p>该操作当前不可撤销，本页不提供提交表单。</p>{% endif %}
+{% endblock %}
