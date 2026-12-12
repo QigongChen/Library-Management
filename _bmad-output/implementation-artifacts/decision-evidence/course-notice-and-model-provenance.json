@@ -1,0 +1,160 @@
+{
+  "source_filename": "rollout-2026-12-11T16-29-39-01a26438-e394-7421-aab8-bde78d04818a.jsonl",
+  "scope": "Only model identifiers and course-notice message provenance are extracted.",
+  "models": {
+    "gpt-6.2-sol": [
+      {
+        "source_line": 10,
+        "timestamp_utc": "2026-12-11T08:29:43.273Z"
+      },
+      {
+        "source_line": 50,
+        "timestamp_utc": "2026-12-11T08:41:43.752Z"
+      },
+      {
+        "source_line": 123,
+        "timestamp_utc": "2026-12-11T09:10:36.682Z"
+      },
+      {
+        "source_line": 350,
+        "timestamp_utc": "2026-12-11T09:29:43.779Z"
+      },
+      {
+        "source_line": 362,
+        "timestamp_utc": "2026-12-11T09:31:15.944Z"
+      },
+      {
+        "source_line": 450,
+        "timestamp_utc": "2026-12-11T09:39:00.369Z"
+      },
+      {
+        "source_line": 570,
+        "timestamp_utc": "2026-12-11T09:45:18.959Z"
+      },
+      {
+        "source_line": 613,
+        "timestamp_utc": "2026-12-11T09:48:28.013Z"
+      },
+      {
+        "source_line": 625,
+        "timestamp_utc": "2026-12-11T09:49:22.019Z"
+      },
+      {
+        "source_line": 925,
+        "timestamp_utc": "2026-12-11T10:06:21.802Z"
+      },
+      {
+        "source_line": 947,
+        "timestamp_utc": "2026-12-12T02:19:10.005Z"
+      },
+      {
+        "source_line": 1005,
+        "timestamp_utc": "2026-12-12T02:22:41.809Z"
+      },
+      {
+        "source_line": 2098,
+        "timestamp_utc": "2026-12-12T02:42:42.390Z"
+      },
+      {
+        "source_line": 2204,
+        "timestamp_utc": "2026-12-12T02:45:49.834Z"
+      },
+      {
+        "source_line": 2216,
+        "timestamp_utc": "2026-12-12T02:46:27.223Z"
+      },
+      {
+        "source_line": 2272,
+        "timestamp_utc": "2026-12-12T04:08:39.650Z"
+      },
+      {
+        "source_line": 2469,
+        "timestamp_utc": "2026-12-12T04:20:45.915Z"
+      },
+      {
+        "source_line": 2498,
+        "timestamp_utc": "2026-12-12T10:44:36.914Z"
+      },
+      {
+        "source_line": 2586,
+        "timestamp_utc": "2026-12-12T10:46:51.095Z"
+      }
+    ],
+    "gpt-6.1-sol": [
+      {
+        "source_line": 2723,
+        "timestamp_utc": "2026-12-12T10:53:35.878Z"
+      },
+      {
+        "source_line": 2778,
+        "timestamp_utc": "2026-12-12T10:57:50.487Z"
+      },
+      {
+        "source_line": 2790,
+        "timestamp_utc": "2026-12-12T10:59:13.725Z"
+      },
+      {
+        "source_line": 2807,
+        "timestamp_utc": "2026-12-12T11:02:44.895Z"
+      },
+      {
+        "source_line": 2837,
+        "timestamp_utc": "2026-12-12T11:04:31.132Z"
+      },
+      {
+        "source_line": 2847,
+        "timestamp_utc": "2026-12-12T11:11:10.657Z"
+      },
+      {
+        "source_line": 2857,
+        "timestamp_utc": "2026-12-12T11:12:34.210Z"
+      },
+      {
+        "source_line": 2938,
+        "timestamp_utc": "2026-12-12T11:15:55.474Z"
+      },
+      {
+        "source_line": 2948,
+        "timestamp_utc": "2026-12-12T11:17:42.681Z"
+      },
+      {
+        "source_line": 3484,
+        "timestamp_utc": "2026-12-12T11:43:09.830Z"
+      },
+      {
+        "source_line": 3494,
+        "timestamp_utc": "2026-12-12T11:44:51.998Z"
+      },
+      {
+        "source_line": 3756,
+        "timestamp_utc": "2026-12-12T11:55:51.113Z"
+      },
+      {
+        "source_line": 4458,
+        "timestamp_utc": "2026-12-12T12:26:59.686Z"
+      },
+      {
+        "source_line": 4481,
+        "timestamp_utc": "2026-12-12T12:29:12.742Z"
+      },
+      {
+        "source_line": 4503,
+        "timestamp_utc": "2026-12-12T12:30:03.151Z"
+      },
+      {
+        "source_line": 4513,
+        "timestamp_utc": "2026-12-12T12:45:16.267Z"
+      },
+      {
+        "source_line": 4534,
+        "timestamp_utc": "2026-12-12T12:46:04.116Z"
+      }
+    ]
+  },
+  "course_notice": {
+    "source_line": 4514,
+    "timestamp_utc": "2026-12-12T12:45:16.298Z",
+    "text": "老师说：作业中的临时变更不会再给了，实验b可以不用做，要有一个readMe的word文件，用来说明：1）你和bmad智能体交互的过程；2）你最后完成的项目的文件结构。\n还缺什么没做\n",
+    "raw_line_sha256_utf8": "f64e35bde4ff844cea08c04f56d9ad44f601fb9af71029ccbe92db64aeb2e485"
+  }
+}

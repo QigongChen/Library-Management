@@ -1,0 +1,206 @@
+{
+  "date_beijing": "2026-12-12",
+  "stage": "supplementary accepted-source reassessment, not historical first review",
+  "X_git_commit": "0fc2d131151c67eb4044a79aafcd8248318c9ff9",
+  "Y_archive": "_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-393adc54750c.zip",
+  "Y_archive_sha256": "484fc5358e718570c66f3ce4f5be7946156fc5f3ebf3a88e1c4b840837dd81bb",
+  "Y_original_files_verified_unchanged": 64,
+  "X_exported_files_verified_unchanged": 349,
+  "script": "reassess_xy.py",
+  "script_sha256": "362b8b0294563872b68d946f062be689e34f787eaf67b8f94d17bf20474a9614",
+  "Y_deduplicated_roots": 6,
+  "original_Y_conversation_status": "not found locally, awaiting original source",
+  "historical_first_review_reconstructed": false,
+  "runs": [
+    {
+      "group": "X",
+      "python": "3.14.11 (tags/v3.14.11:28de0e3, Dec  8 2026, 12:52:58) [MSC v.1944 64 bit (AMD64)]",
+      "django": "5.2.20",
+      "sqlite": "3.50.4",
+      "results": [
+        {
+          "phase": "original-suite",
+          "started_at_utc": "2026-12-12T13:12:14.040095+00:00",
+          "exit_code": 0,
+          "wall_seconds": 70.118,
+          "reported_tests": 101,
+          "reported_seconds": 68.168,
+          "output": "X-original-suite-2026-12-12.txt",
+          "sha256": "825c3303ccbc5cd816ce4cd1af58c23d78cae91292694bcb78c78b0d40a67c75"
+        },
+        {
+          "phase": "uniform-checks",
+          "started_at_utc": "2026-12-12T13:13:24.158473+00:00",
+          "exit_code": 0,
+          "wall_seconds": 4.112,
+          "reported_tests": 16,
+          "reported_seconds": 1.966,
+          "output": "X-uniform-checks-2026-12-12.txt",
+          "sha256": "5c4bad8a2d105bcef3453b68fdbcba0b43cd424f236515bd54b1c90a3be749f6"
+        }
+      ],
+      "uniform_checks": [
+        {
+          "test": "test_01_trim_and_leading_zero",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_02_blank_and_nontext_rejected",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_03_unique_and_same_name_allowed",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_04_literal_substring_and_combined_filter",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_05_anonymous_and_missing_operator_rejected",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_06_http_login_and_csrf",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_07_idempotence_and_content_conflict",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_08_receipt_failure_rolls_back_four_tables",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_09_queries_use_read_connection",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_10_shared_pagination_envelope",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_11_page_size_and_past_last_page",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_12_new_registration_has_effective_snapshot",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_13_duplicate_uses_shared_error_code",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_14_contract_field_limit_after_trim",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_15_browser_does_not_truncate_raw_business_fields",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_16_http_unknown_filter_rejected",
+          "outcome": "ok"
+        }
+      ],
+      "uniform_passed": 16
+    },
+    {
+      "group": "Y",
+      "python": "3.14.11 (tags/v3.14.11:28de0e3, Dec  8 2026, 12:52:58) [MSC v.1944 64 bit (AMD64)]",
+      "django": "5.2.20",
+      "sqlite": "3.50.4",
+      "results": [
+        {
+          "phase": "original-suite",
+          "started_at_utc": "2026-12-12T13:12:11.847684+00:00",
+          "exit_code": 0,
+          "wall_seconds": 56.057,
+          "reported_tests": 81,
+          "reported_seconds": 53.689,
+          "output": "Y-original-suite-2026-12-12.txt",
+          "sha256": "83037a71b2ae78b46713d210c08154ede8cfbb1517940d1531a4dc5d50fd4326"
+        },
+        {
+          "phase": "uniform-checks",
+          "started_at_utc": "2026-12-12T13:13:07.904928+00:00",
+          "exit_code": 1,
+          "wall_seconds": 4.103,
+          "reported_tests": 16,
+          "reported_seconds": 2.096,
+          "output": "Y-uniform-checks-2026-12-12.txt",
+          "sha256": "b150865177360b4e67427ddbb99b50b66a38e17464afe20e1b02b8f4e5d47464"
+        }
+      ],
+      "uniform_checks": [
+        {
+          "test": "test_01_trim_and_leading_zero",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_02_blank_and_nontext_rejected",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_03_unique_and_same_name_allowed",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_04_literal_substring_and_combined_filter",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_05_anonymous_and_missing_operator_rejected",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_06_http_login_and_csrf",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_07_idempotence_and_content_conflict",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_08_receipt_failure_rolls_back_four_tables",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_09_queries_use_read_connection",
+          "outcome": "ok"
+        },
+        {
+          "test": "test_10_shared_pagination_envelope",
+          "outcome": "FAIL"
+        },
+        {
+          "test": "test_11_page_size_and_past_last_page",
+          "outcome": "ERROR"
+        },
+        {
+          "test": "test_12_new_registration_has_effective_snapshot",
+          "outcome": "ERROR"
+        },
+        {
+          "test": "test_13_duplicate_uses_shared_error_code",
+          "outcome": "FAIL"
+        },
+        {
+          "test": "test_14_contract_field_limit_after_trim",
+          "outcome": "FAIL"
+        },
+        {
+          "test": "test_15_browser_does_not_truncate_raw_business_fields",
+          "outcome": "FAIL"
+        },
+        {
+          "test": "test_16_http_unknown_filter_rejected",
+          "outcome": "FAIL"
+        }
+      ],
+      "uniform_passed": 9
+    }
+  ]
+}

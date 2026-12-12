@@ -1,0 +1,123 @@
+Creating test database for alias 'default' ('C:\Users\Mathematics\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{f60c004f-c459-408a-a4f1-59e0374222b4}\Temp\library-tests-29072.sqlite3')...
+Destroying old test database for alias 'default' ('C:\Users\Mathematics\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{f60c004f-c459-408a-a4f1-59e0374222b4}\Temp\library-tests-29072.sqlite3')...
+Found 81 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: messages, staticfiles
+  Apply all migrations: accounts, auth, contenttypes, library_core, sessions, students
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying accounts.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying library_core.0001_initial... OK
+  Applying sessions.0001_initial... OK
+  Applying students.0001_initial...test_initialization_hashes_password_and_creates_only_normal_account (accounts.tests.test_auth.InitializeAccountTests.test_initialization_hashes_password_and_creates_only_normal_account) ... ok
+test_invalid_initialization_leaves_no_account (accounts.tests.test_auth.InitializeAccountTests.test_invalid_initialization_leaves_no_account) ... ok
+test_noninteractive_password_warning_aborts_before_fallback_input (accounts.tests.test_auth.InitializeAccountTests.test_noninteractive_password_warning_aborts_before_fallback_input) ... ok
+test_normalized_equivalent_retry_preserves_password (accounts.tests.test_auth.InitializeAccountTests.test_normalized_equivalent_retry_preserves_password) ... ok
+test_retry_never_prompts_or_overwrites_existing_password (accounts.tests.test_auth.InitializeAccountTests.test_retry_never_prompts_or_overwrites_existing_password) ... ok
+test_authentication_precedes_identity_and_logout_rejects_stale_cookie (accounts.tests.test_operator_context.OperatorContextTests.test_authentication_precedes_identity_and_logout_rejects_stale_cookie) ... ok
+test_bound_operator_field_partial_renders_required_and_invalid_choice_errors (accounts.tests.test_operator_context.OperatorContextTests.test_bound_operator_field_partial_renders_required_and_invalid_choice_errors) ... ok
+test_context_and_snapshot_are_immutable_and_recheck_active_candidate (accounts.tests.test_operator_context.OperatorContextTests.test_context_and_snapshot_are_immutable_and_recheck_active_candidate) ... ok
+test_csrf_missing_and_forged_tokens_do_not_call_execute (accounts.tests.test_operator_context.OperatorContextTests.test_csrf_missing_and_forged_tokens_do_not_call_execute) ... ok
+test_invalid_ids_never_call_execute_and_do_not_write (accounts.tests.test_operator_context.OperatorContextTests.test_invalid_ids_never_call_execute_and_do_not_write) ... ok
+test_rendered_field_has_no_default_and_submits_actual_csrf_and_identity (accounts.tests.test_operator_context.OperatorContextTests.test_rendered_field_has_no_default_and_submits_actual_csrf_and_identity) ... ok
+test_server_clock_is_aware_utc_and_beijing_crosses_date (accounts.tests.test_operator_context.OperatorContextTests.test_server_clock_is_aware_utc_and_beijing_crosses_date) ... ok
+test_snapshot_rejects_deleted_operator_or_inactive_account (accounts.tests.test_operator_context.OperatorContextTests.test_snapshot_rejects_deleted_operator_or_inactive_account) ... ok
+test_snapshot_reloads_account_after_database_deactivation (accounts.tests.test_operator_context.OperatorContextTests.test_snapshot_reloads_account_after_database_deactivation) ... ok
+test_snapshot_reloads_account_after_database_deletion (accounts.tests.test_operator_context.OperatorContextTests.test_snapshot_reloads_account_after_database_deletion) ... ok
+test_test_double_is_not_registered_in_production (accounts.tests.test_operator_context.OperatorContextTests.test_test_double_is_not_registered_in_production) ... ok
+test_two_windows_same_session_keep_explicit_identity_and_ignore_forged_snapshot (accounts.tests.test_operator_context.OperatorContextTests.test_two_windows_same_session_keep_explicit_identity_and_ignore_forged_snapshot) ... ok
+test_add_second_candidate_with_new_only_or_existing_plus_new_preserves_old_data (accounts.tests.test_operators.InitializeOperatorsTests.test_add_second_candidate_with_new_only_or_existing_plus_new_preserves_old_data) ... ok
+test_bad_configs_reject_entire_batch (accounts.tests.test_operators.InitializeOperatorsTests.test_bad_configs_reject_entire_batch) ... ok
+test_conflicting_old_data_does_not_partially_create (accounts.tests.test_operators.InitializeOperatorsTests.test_conflicting_old_data_does_not_partially_create) ... ok
+test_escaped_lone_surrogates_reject_entire_batch (accounts.tests.test_operators.InitializeOperatorsTests.test_escaped_lone_surrogates_reject_entire_batch) ... ok
+test_existing_and_new_total_includes_inactive (accounts.tests.test_operators.InitializeOperatorsTests.test_existing_and_new_total_includes_inactive) ... ok
+test_form_only_lists_active_candidates_and_requires_explicit_choice (accounts.tests.test_operators.InitializeOperatorsTests.test_form_only_lists_active_candidates_and_requires_explicit_choice) ... ok
+test_initialization_trims_strings_preserves_zeroes_and_retry_preserves_account (accounts.tests.test_operators.InitializeOperatorsTests.test_initialization_trims_strings_preserves_zeroes_and_retry_preserves_account) ... ok
+test_invalid_file_and_json (accounts.tests.test_operators.InitializeOperatorsTests.test_invalid_file_and_json) ... ok
+test_lengths_at_limits_are_valid (accounts.tests.test_operators.InitializeOperatorsTests.test_lengths_at_limits_are_valid) ... ok
+test_retry_does_not_reactivate (accounts.tests.test_operators.InitializeOperatorsTests.test_retry_does_not_reactivate) ... ok
+test_utf8_bom_config_initializes_successfully (accounts.tests.test_operators.InitializeOperatorsTests.test_utf8_bom_config_initializes_successfully) ... ok
+test_anonymous_and_invalid_session_pages_and_direct_guard (accounts.tests.test_auth.AuthenticationTests.test_anonymous_and_invalid_session_pages_and_direct_guard) ... ok
+test_direct_guard_contract (accounts.tests.test_auth.AuthenticationTests.test_direct_guard_contract) ... ok
+test_expired_session_rejected_by_page_and_guard (accounts.tests.test_auth.AuthenticationTests.test_expired_session_rejected_by_page_and_guard) ... ok
+test_inactive_account_has_same_generic_rejection (accounts.tests.test_auth.AuthenticationTests.test_inactive_account_has_same_generic_rejection) ... ok
+test_login_requires_real_csrf (accounts.tests.test_auth.AuthenticationTests.test_login_requires_real_csrf) ... ok
+test_logout_ignores_post_and_query_next_destinations (accounts.tests.test_auth.AuthenticationTests.test_logout_ignores_post_and_query_next_destinations) ... ok
+test_logout_methods_csrf_and_cookie_replay (accounts.tests.test_auth.AuthenticationTests.test_logout_methods_csrf_and_cookie_replay) ... ok
+test_next_rejects_external_and_accepts_local (accounts.tests.test_auth.AuthenticationTests.test_next_rejects_external_and_accepts_local) ... ok
+test_no_admin_or_unimplemented_business_routes_and_local_stylesheet (accounts.tests.test_auth.AuthenticationTests.test_no_admin_or_unimplemented_business_routes_and_local_stylesheet) ... ok
+test_rejected_credentials_do_not_disclose_account_or_echo_password (accounts.tests.test_auth.AuthenticationTests.test_rejected_credentials_do_not_disclose_account_or_echo_password) ... ok
+test_rendered_home_logout_form_submits_its_actual_csrf_token (accounts.tests.test_auth.AuthenticationTests.test_rendered_home_logout_form_submits_its_actual_csrf_token) ... ok
+test_valid_login_associates_account_and_rotates_session (accounts.tests.test_auth.AuthenticationTests.test_valid_login_associates_account_and_rotates_session) ... ok
+test_password_hash_is_computed_before_write_transaction (accounts.tests.test_auth.InitializeAccountTransactionTests.test_password_hash_is_computed_before_write_transaction) ... ok
+test_empty_file_migration_and_repeat_initialization (accounts.tests.test_operators.OperatorFileDatabaseTests.test_empty_file_migration_and_repeat_initialization) ... ok
+test_accounts_have_separate_request_ids_and_receipts (library_core.tests.test_core.CoreTests.test_accounts_have_separate_request_ids_and_receipts) ... ok
+test_audit_is_append_only_and_identity_references_are_protected (library_core.tests.test_core.CoreTests.test_audit_is_append_only_and_identity_references_are_protected) ... ok
+test_basic_validation_and_domain_rejections_do_not_write (library_core.tests.test_core.CoreTests.test_basic_validation_and_domain_rejections_do_not_write) ... ok
+test_faults_after_state_before_operation_after_operation_and_before_receipt_rollback (library_core.tests.test_core.CoreTests.test_faults_after_state_before_operation_after_operation_and_before_receipt_rollback) ... ok
+test_identity_precedence_and_lock_inside_revalidation (library_core.tests.test_core.CoreTests.test_identity_precedence_and_lock_inside_revalidation) ... ok
+test_lock_timeout_is_busy_and_same_id_can_retry (library_core.tests.test_core.CoreTests.test_lock_timeout_is_busy_and_same_id_can_retry) ... ok
+test_no_product_policy_is_registered_on_import (library_core.tests.test_core.CoreTests.test_no_product_policy_is_registered_on_import) ... ok
+test_positional_upsert_cannot_overwrite_audit_or_receipt (library_core.tests.test_core.CoreTests.test_positional_upsert_cannot_overwrite_audit_or_receipt) ... ok
+test_query_authentication_and_filter_boundary (library_core.tests.test_core.CoreTests.test_query_authentication_and_filter_boundary) ... ok
+test_query_clock_snapshot_and_no_lazy_output (library_core.tests.test_core.CoreTests.test_query_clock_snapshot_and_no_lazy_output) ... Query failure
+Traceback (most recent call last):
+  File "C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\experiment-a-reassessment\Y\library_core\queries.py", line 34, in query
+    return _query(name, filters, authenticated_account)
+  File "C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\experiment-a-reassessment\Y\library_core\queries.py", line 67, in _query
+    raise ValueError('Invalid query output') from None
+ValueError: Invalid query output
+ok
+test_query_runtime_malformed_output_and_stored_receipt_are_internal (library_core.tests.test_core.CoreTests.test_query_runtime_malformed_output_and_stored_receipt_are_internal) ... ok
+test_read_alias_same_file_deferred_query_only_and_migrations_blocked (library_core.tests.test_core.CoreTests.test_read_alias_same_file_deferred_query_only_and_migrations_blocked) ... ok
+test_real_independent_connection_concurrent_commands (library_core.tests.test_core.CoreTests.test_real_independent_connection_concurrent_commands) ... ok
+test_replay_checks_receipt_before_policy_and_identity_names_are_not_digest (library_core.tests.test_core.CoreTests.test_replay_checks_receipt_before_policy_and_identity_names_are_not_digest) ... ok
+test_server_output_failures_are_internal_and_rollback (library_core.tests.test_core.CoreTests.test_server_output_failures_are_internal_and_rollback) ... ok
+test_structured_database_constraints (library_core.tests.test_core.CoreTests.test_structured_database_constraints) ... ok
+test_success_snapshots_and_receipt_exact_contract (library_core.tests.test_core.CoreTests.test_success_snapshots_and_receipt_exact_contract) ... ok
+test_unrelated_integrity_failure_is_internal_not_duplicate (library_core.tests.test_core.CoreTests.test_unrelated_integrity_failure_is_internal_not_duplicate) ... ok
+test_canonical_json_preserves_content_and_rejects_non_json (library_core.tests.test_core.SerializationTests.test_canonical_json_preserves_content_and_rejects_non_json) ... ok
+test_json_objects_reject_duplicates_constants_arrays_and_surrogates (library_core.tests.test_core.SerializationTests.test_json_objects_reject_duplicates_constants_arrays_and_surrogates) ... ok
+test_uuid_and_version_shapes (library_core.tests.test_core.SerializationTests.test_uuid_and_version_shapes) ... ok
+test_fresh_file_and_prior_schema_copy_upgrade_persist (library_core.tests.test_file_database.FileMigrationTests.test_fresh_file_and_prior_schema_copy_upgrade_persist) ... ok
+test_foundation_copy_upgrade_and_fresh_database (students.tests.test_migrations.StudentMigrationTests.test_foundation_copy_upgrade_and_fresh_database) ... ok
+test_http_domain_errors_preserve_request_and_clear_operator (students.tests.test_students.StudentHTTPTests.test_http_domain_errors_preserve_request_and_clear_operator) ... ok
+test_http_failure_rollback_same_id_retry_and_no_exception_disclosure (students.tests.test_students.StudentHTTPTests.test_http_failure_rollback_same_id_retry_and_no_exception_disclosure) ... ok
+test_http_login_csrf_and_supported_methods (students.tests.test_students.StudentHTTPTests.test_http_login_csrf_and_supported_methods) ... ok
+test_http_missing_inactive_duplicate_and_invalid_hidden_fields (students.tests.test_students.StudentHTTPTests.test_http_missing_inactive_duplicate_and_invalid_hidden_fields) ... ok
+test_http_prg_receipt_replay_and_fresh_operator_per_form (students.tests.test_students.StudentHTTPTests.test_http_prg_receipt_replay_and_fresh_operator_per_form) ... ok
+test_http_query_rendering_validation_escaping_and_defaults (students.tests.test_students.StudentHTTPTests.test_http_query_rendering_validation_escaping_and_defaults) ... ok
+test_two_forms_keep_separate_explicit_operators_and_receipts (students.tests.test_students.StudentHTTPTests.test_two_forms_keep_separate_explicit_operators_and_receipts) ... ok
+test_concurrent_duplicate_and_replayed_registration (students.tests.test_students.StudentServiceTests.test_concurrent_duplicate_and_replayed_registration) ... ok
+test_faults_at_each_shared_write_stage_rollback_student_and_all_records (students.tests.test_students.StudentServiceTests.test_faults_at_each_shared_write_stage_rollback_student_and_all_records) ... ok
+test_idempotent_replay_and_changed_content_conflict (students.tests.test_students.StudentServiceTests.test_idempotent_replay_and_changed_content_conflict) ... ok
+test_invalid_input_versions_and_identity_never_write (students.tests.test_students.StudentServiceTests.test_invalid_input_versions_and_identity_never_write) ... ok
+test_query_exact_substring_combined_literal_wildcards_and_no_loans (students.tests.test_students.StudentServiceTests.test_query_exact_substring_combined_literal_wildcards_and_no_loans) ... ok
+test_query_pagination_stable_order_and_validation (students.tests.test_students.StudentServiceTests.test_query_pagination_stable_order_and_validation) ... ok
+test_registration_snapshots_receipt_versions_and_leading_zeroes (students.tests.test_students.StudentServiceTests.test_registration_snapshots_receipt_versions_and_leading_zeroes) ... ok
+test_same_class_duplicate_rejected_but_other_class_and_same_name_allowed (students.tests.test_students.StudentServiceTests.test_same_class_duplicate_rejected_but_other_class_and_same_name_allowed) ... ok
+test_file_database_session_survives_restart_but_logged_out_cookie_does_not (accounts.tests.test_restart.RestartPersistenceTests.test_file_database_session_survives_restart_but_logged_out_cookie_does_not) ... ok
+
+----------------------------------------------------------------------
+Ran 81 tests in 53.689s
+
+OK
+Destroying test database for alias 'default' ('C:\Users\Mathematics\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{f60c004f-c459-408a-a4f1-59e0374222b4}\Temp\library-tests-29072.sqlite3')...
+ OK
+System check identified no issues (0 silenced).

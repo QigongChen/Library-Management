@@ -106,7 +106,7 @@ action_items:
     epic: 3
     action: "统一两套 text_field 的控制字符口径"
     owner: "cqg"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
   - id: "epic-3-retro-item-6-在合同记录-history-复用-loans-views-的现状"
     epic: 3
@@ -120,3 +120,5 @@ action_items:
     owner: "cqg"
     status: open
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
+
+# 2026-12-12 交付核对：行动项 5 已由 07a021d 的统一文本规则完成，337 项回归通过。其余行动项保持原状态。

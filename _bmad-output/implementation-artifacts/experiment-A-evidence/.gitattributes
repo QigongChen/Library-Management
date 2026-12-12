@@ -1,0 +1,3 @@
+# Preserve bytes used by reassessment-summary.json SHA256 records.
+*-2026-12-12.txt -text whitespace=-trailing-space,-blank-at-eof
+reassess_xy.py -text

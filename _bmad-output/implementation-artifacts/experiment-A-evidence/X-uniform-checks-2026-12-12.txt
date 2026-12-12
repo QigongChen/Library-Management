@@ -1,0 +1,54 @@
+Supplementary accepted-source reassessment. Not original first review.
+Group: X Source: C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\experiment-a-reassessment\X
+Python: 3.14.11 (tags/v3.14.11:28de0e3, Dec  8 2026, 12:52:58) [MSC v.1944 64 bit (AMD64)] Django: 5.2.20
+Creating test database for alias 'default' ('C:\Users\Mathematics\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{53a26aea-32ce-415f-9b32-5047d10698bb}\Temp\library-tests-23052.sqlite3')...
+Destroying old test database for alias 'default' ('C:\Users\Mathematics\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{53a26aea-32ce-415f-9b32-5047d10698bb}\Temp\library-tests-23052.sqlite3')...
+Found 16 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: messages, staticfiles
+  Apply all migrations: accounts, auth, catalog, contenttypes, library_core, sessions
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying accounts.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying catalog.0001_initial... OK
+  Applying library_core.0001_initial... OK
+  Applying sessions.0001_initial...test_01_trim_and_leading_zero (__main__.UniformAcceptedSourceChecks.test_01_trim_and_leading_zero) ... ok
+test_02_blank_and_nontext_rejected (__main__.UniformAcceptedSourceChecks.test_02_blank_and_nontext_rejected) ... ok
+test_03_unique_and_same_name_allowed (__main__.UniformAcceptedSourceChecks.test_03_unique_and_same_name_allowed) ... ok
+test_04_literal_substring_and_combined_filter (__main__.UniformAcceptedSourceChecks.test_04_literal_substring_and_combined_filter) ... ok
+test_05_anonymous_and_missing_operator_rejected (__main__.UniformAcceptedSourceChecks.test_05_anonymous_and_missing_operator_rejected) ... ok
+test_06_http_login_and_csrf (__main__.UniformAcceptedSourceChecks.test_06_http_login_and_csrf) ... ok
+test_07_idempotence_and_content_conflict (__main__.UniformAcceptedSourceChecks.test_07_idempotence_and_content_conflict) ... ok
+test_08_receipt_failure_rolls_back_four_tables (__main__.UniformAcceptedSourceChecks.test_08_receipt_failure_rolls_back_four_tables) ... ok
+test_09_queries_use_read_connection (__main__.UniformAcceptedSourceChecks.test_09_queries_use_read_connection) ... ok
+test_10_shared_pagination_envelope (__main__.UniformAcceptedSourceChecks.test_10_shared_pagination_envelope) ... ok
+test_11_page_size_and_past_last_page (__main__.UniformAcceptedSourceChecks.test_11_page_size_and_past_last_page) ... ok
+test_12_new_registration_has_effective_snapshot (__main__.UniformAcceptedSourceChecks.test_12_new_registration_has_effective_snapshot) ... ok
+test_13_duplicate_uses_shared_error_code (__main__.UniformAcceptedSourceChecks.test_13_duplicate_uses_shared_error_code) ... ok
+test_14_contract_field_limit_after_trim (__main__.UniformAcceptedSourceChecks.test_14_contract_field_limit_after_trim) ... ok
+test_15_browser_does_not_truncate_raw_business_fields (__main__.UniformAcceptedSourceChecks.test_15_browser_does_not_truncate_raw_business_fields) ... ok
+test_16_http_unknown_filter_rejected (__main__.UniformAcceptedSourceChecks.test_16_http_unknown_filter_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 1.966s
+
+OK
+Destroying test database for alias 'default' ('C:\Users\Mathematics\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{53a26aea-32ce-415f-9b32-5047d10698bb}\Temp\library-tests-23052.sqlite3')...
+ OK
+System check identified no issues (0 silenced).

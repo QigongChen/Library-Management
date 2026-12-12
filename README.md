@@ -1,6 +1,33 @@
 # 班级图书角
 
-当前可登录、声明操作管理员、登记和查询实体册及学生、办理借出、续借一次、归还、破损修复和遗失登记。各业务提交共用审计、收据和只读查询。验收进度见 [迭代状态](_bmad-output/implementation-artifacts/sprint-status.yaml)。
+当前可登录、声明操作管理员、登记和查询实体册及学生、办理借出、续借一次、归还、破损修复和遗失登记。支持历史查询、撤销预览、逐笔撤销、同对象重新登记、当前逾期名单和首页四项统计。各业务提交共用审计、收据和只读查询。验收进度见 [迭代状态](_bmad-output/implementation-artifacts/sprint-status.yaml)。
+
+
+## 课程交付与当前状态
+
+- [README Word 说明](README.docx)介绍本人和 BMAD 智能体交互的过程、人工取舍及最终项目文件结构。
+- [课程总复盘](retrospective.md)汇总度量、实验 A 的已有结果与局限，以及后续行动。
+- [决策日志](decision-log.md)包含 18 条决策和 15 项逐项人工复核，附[原始会话与验证材料](_bmad-output/implementation-artifacts/decision-evidence/)。
+- E1～E4 共 15 张故事均已完成。代码基线 07a021d 的目标环境全量 337 项测试通过，227.773 秒，详见[实测输出](_bmad-output/implementation-artifacts/decision-evidence/target-full-tests.txt)。
+- 用户转述老师已免除实验 B，并新增 Word 说明要求，来源见[课程通知](_bmad-output/implementation-artifacts/decision-evidence/course-requirement-update.md)。
+- 十分钟演示录屏尚未归档，实验 A 原始缺失数据继续按复盘披露。
+- [实验 A 统一补充复核](_bmad-output/implementation-artifacts/experiment-A-evidence/supplementary-review-2026-12-12.md)已完成，16 项统一检查 X 通过 16 项、Y 通过 9 项。原 Y 完整会话仍待来源提供，补测不替代历史首轮评审。
+
+## 分工与贡献记录
+
+| Git 作者标识 | 代码基线中的提交数 | 提交主题体现的工作 |
+| --- | ---: | --- |
+| qigongchen | 32 | PRD 与架构、E1、借出与续借等实现、E3 历史纠错、合并及验收记录。 |
+| lzm | 7 | E1/E2 故事规划，遗失登记、2.4 管理员恢复、逾期名单及首页统计。 |
+| jw2569451-rgb | 4 | E3/E4 故事与规划门禁，2.4 归还修复，人工决策证据和审计/文本规则增量。 |
+
+以上按 07a021d 的 Git 作者记录归纳，包含合并提交，后续文档提交另计。具体人工判断见原始会话与决策日志，成员实名及课程登记以组内真实资料为准。
+
+## AI 使用声明
+
+本项目使用 BMAD Method 6.12.4 的技能与工作流组织规划、规格、实现和评审，使用 Codex 辅助读取资料、完善故事、生成和修正代码、运行验证及整理交付文档。用户负责范围选择、方案取舍、人工复核与交付确认。
+
+本聊天本地 turn_context 元数据记录的模型标识为 gpt-6.1-sol、gpt-6.2-sol，依据见[模型与课程通知来源](_bmad-output/implementation-artifacts/decision-evidence/course-notice-and-model-provenance.json)。该声明覆盖本会话可核验的记录，其他成员及实验 Y 的精确工具/模型配置需按原始资料补充。文档中的测试、评审和实验数字均指向实际记录，缺失指标保持缺失。
 
 ## Windows 冷启动
 
@@ -111,7 +138,7 @@ Story 2.1已接入 `students.policies.loan_projection_source(student_ids, today)
 
 学生最多在借两册，有当前逾期不能新借；只有有效GOOD且无ACTIVE借阅的册可借。确认后资料版本变化会拒绝，请明确重新选择并确认。失败页保留原版本、ID、操作者和请求号，提供原号收据查询及原样重试；不确定是否成功时沿用原号，不能用新号代替重试。
 
-自动验证仅迁移临时空库或含E1资料/审计/收据的副本，未升级演示库。人工试用前先停止服务并备份`.local`，再使用同一解释器执行`manage.py migrate --database default`并启动服务。逐AC证据、测试命令、隔离人工验收及重启步骤见 [Story 2.1验证记录](_bmad-output/implementation-artifacts/story-2-1-verification.md)。2026-12-12用户确认Story 2.1主项目人工验收通过，状态done；E2完成1/5，后续故事保持backlog。
+自动验证仅迁移临时空库或含E1资料/审计/收据的副本，未升级演示库。人工试用前先停止服务并备份`.local`，再使用同一解释器执行`manage.py migrate --database default`并启动服务。逐AC证据、测试命令、隔离人工验收及重启步骤见 [Story 2.1验证记录](_bmad-output/implementation-artifacts/story-2-1-verification.md)。2026-12-12用户确认Story 2.1主项目人工验收通过，该段保留 Story 2.1 验收时记录；当前 E2 五张故事均为 done，详见迭代状态。
 
 Story 2.1最终验证：独立评审修正后，父流程165项测试全部通过（143.508秒），依赖、Django和迁移检查均通过。漏选管理员可保留原请求补选，暂时失败仍原号原内容重试；UI显示中文册况及北京时间。用户随后确认人工验收通过，故事已为done。本次只同步验收记录，未重跑测试或提交推送。
 
@@ -131,7 +158,7 @@ Story 2.1最终验证：独立评审修正后，父流程165项测试全部通�
 
 遗失释放此笔额度并退出当前逾期，保留原学生、借期及续借次数；遗失册仍计有效总册，但不可借或修复。失败时保留原号、版本和输入，身份失效可补选管理员；结果不确定时先查询原号收据并原样重试。版本变化须回到列表重新确认。
 
-本故事不新增迁移，不操作演示库。自动验证及尚待执行的人工确认、收据、列表和退出保护步骤见 [Story 2.5 验证记录](_bmad-output/implementation-artifacts/story-2-5-verification.md)。
+本故事不新增迁移，不操作演示库。自动验证及人工确认、收据、列表和退出保护的验收记录见 [Story 2.5 验证记录](_bmad-output/implementation-artifacts/story-2-5-verification.md)。
 
 ## 当前逾期名单（Story 4.1）
 

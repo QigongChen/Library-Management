@@ -1,0 +1,63 @@
+{
+  "searched_at_utc": "2026-12-12T13:15:49.710155+00:00",
+  "scope": "Local December 2026 Codex session metadata and recent Codex thread titles. No remote teammate computer access.",
+  "original_y_directory_present": false,
+  "independent_Y_session_found": false,
+  "sessions": [
+    {
+      "filename": "rollout-2026-12-11T16-29-39-01a26438-e394-7421-aab8-bde78d04818a.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": false
+    },
+    {
+      "filename": "rollout-2026-12-12T10-24-46-01a26811-2f40-7ca1-9658-9f2674536af1.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    },
+    {
+      "filename": "rollout-2026-12-12T10-26-03-01a26812-5a8e-72b1-be90-2161e4bfbc92.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    },
+    {
+      "filename": "rollout-2026-12-12T10-34-09-01a26819-c88d-7f83-8169-dd40f71a2e7c.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    },
+    {
+      "filename": "rollout-2026-12-12T10-34-17-01a26819-e64a-7120-8a01-2f82e9670bb5.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    },
+    {
+      "filename": "rollout-2026-12-12T10-34-23-01a26819-fe53-7153-9540-b5f8b47d5eb5.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    },
+    {
+      "filename": "rollout-2026-12-12T12-11-01-01a26872-7503-7560-bea4-ab3c9c3e2d68.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    },
+    {
+      "filename": "rollout-2026-12-12T18-45-25-01a269db-89cc-75b1-91c8-9379090f812b.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    },
+    {
+      "filename": "rollout-2026-12-12T18-46-54-01a269dc-e8ef-7c21-b1d7-4d827c0a21d1.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    },
+    {
+      "filename": "rollout-2026-12-12T20-02-56-01a26a22-8504-7271-80c9-434f6bf5bbd9.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    },
+    {
+      "filename": "rollout-2026-12-12T21-10-23-01a26a60-45b1-7550-8358-f9374e27d49c.jsonl",
+      "same_main_workspace": true,
+      "is_subagent": true
+    }
+  ]
+}

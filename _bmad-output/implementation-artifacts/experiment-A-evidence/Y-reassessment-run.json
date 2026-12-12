@@ -1,0 +1,28 @@
+{
+  "group": "Y",
+  "python": "3.14.11 (tags/v3.14.11:28de0e3, Dec  8 2026, 12:52:58) [MSC v.1944 64 bit (AMD64)]",
+  "django": "5.2.20",
+  "sqlite": "3.50.4",
+  "results": [
+    {
+      "phase": "original-suite",
+      "started_at_utc": "2026-12-12T13:12:11.847684+00:00",
+      "exit_code": 0,
+      "wall_seconds": 56.057,
+      "reported_tests": 81,
+      "reported_seconds": 53.689,
+      "output": "Y-original-suite-2026-12-12.txt",
+      "sha256": "83037a71b2ae78b46713d210c08154ede8cfbb1517940d1531a4dc5d50fd4326"
+    },
+    {
+      "phase": "uniform-checks",
+      "started_at_utc": "2026-12-12T13:13:07.904928+00:00",
+      "exit_code": 1,
+      "wall_seconds": 4.103,
+      "reported_tests": 16,
+      "reported_seconds": 2.096,
+      "output": "Y-uniform-checks-2026-12-12.txt",
+      "sha256": "b150865177360b4e67427ddbb99b50b66a38e17464afe20e1b02b8f4e5d47464"
+    }
+  ]
+}
