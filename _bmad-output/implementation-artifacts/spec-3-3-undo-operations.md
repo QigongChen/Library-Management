@@ -2,7 +2,7 @@
 title: '3.3 逐笔撤销借阅和册况操作'
 type: 'feature'
 created: '2026-12-12'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'c1da7d6324cea5a599f648946f5814fb6e5a067d'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -38,6 +38,10 @@ context: ['_bmad-output/implementation-artifacts/epic-3-context.md']
 | 并发 | 两连接持同一版本、不同请求号 | 恰一次成功；另一端 `STALE_VERSION`/`ALREADY_UNDONE`/`BUSY` | 仅一条撤销关系与一张收据 |
 
 </frozen-after-approval>
+
+## 后续验收与扩展（2026-12-12 同步）
+
+依据 [冲刺记录](sprint-status.yaml)中已留存的“Story 3.3 人工验收通过”，同步本规格为 `done`，不重新认定验收或重跑测试。上方 Never 中“建档仍不可撤销”仅为 3.3 冻结时的范围；3.4 已实现 `REGISTER_COPY/REGISTER_STUDENT` 建档撤销和同对象重登，当前系统应按 [3.4 规格](spec-3-4-undo-registration.md)及共享合同判断。原冻结段和原评审记录保留。
 
 ## Code Map
 
@@ -86,6 +90,8 @@ context: ['_bmad-output/implementation-artifacts/epic-3-context.md']
 - **落地细节**：确认页 `templates/history/undo_confirm.html` 复用预览页的 `preview_context`（资料、版本、阻断、已撤销块），另加原因表单、经办选择、隐藏请求号与版本，以及 `RESTORE_NOTES` 的后果说明；`POST` 失败复用 `loans.views.failure` 的错误页（保留原请求号与输入），`STALE_VERSION`/`DEPENDENCY_EXISTS` 额外给预览页链接。`history` 应用由此复用 `loans` 的视图辅助函数，属只读复用、无循环导入。
 
 ## Spec Change Log
+
+- 2026-12-12 文档同步：按已有人工验收记录将遗漏的规格状态从 in-review 改为 done，并补充 3.4 的范围扩展注记；不改写原开发时序。
 
 - 2026-12-12 实现期修正（经评审确认，不改冻结意图）：①判定顺序明确为「目标身份与快照形态（未知/UNDO/非可撤类型/已撤销/未知 schema）→ 资源存在性 → 版本 → 依赖 → 试算」，`ALREADY_UNDONE` 先于版本校验，避免重放时被版本冲突盖住真实状态；②试算的"恢复后册况"改按目标 `before_fields` 的 `COPY:{id}` 快照推导（缺失时取当前册况），因为 `RETURN`/`MARK_LOST` 的恢复本身就会写回该册况——3.2 曾按"当前册况"判定并记入其 Notes，该口径由本故事取代；③确认页只渲染表单于 `can_undo` 时，不可撤销沿用预览页；④写错误页对 `STALE_VERSION`/`DEPENDENCY_EXISTS` 追加"重新预览并刷新版本"入口，因为原样重发旧隐藏版本必然再次失败。
 

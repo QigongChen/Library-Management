@@ -36,6 +36,10 @@ context: ['_bmad-output/implementation-artifacts/epic-3-context.md']
 
 </frozen-after-approval>
 
+## 后续故事扩展（2026-12-12 同步）
+
+上方冻结段保留 Story 3.2 获批时的范围，不代表最终系统仍缺后续能力。Story 3.3 已实现撤销提交，并将恢复后册况改为优先读取目标 `before_fields` 中 `COPY:{id}.condition`，缺少该字段时回退当前册况；Story 3.4 已纳入 `REGISTER_COPY/REGISTER_STUDENT` 建档撤销及同对象重登。最终行为以这两张故事和 [当前接口合同](../planning-artifacts/architecture/architecture-Library-Management-2026-12-09/TEAM-CONTRACT.md)为准。预览依旧只读，不构成提交授权。
+
 ## Code Map
 
 - `library_core/queries.py`：query 边界（登录、read 事务、单次 `instant`、物化输出）；策略经 `QUERY_POLICIES` 注册。
@@ -67,13 +71,16 @@ context: ['_bmad-output/implementation-artifacts/epic-3-context.md']
 - 合同对象字段：`as_of`、`today`、`operation_id`、`kind`、`occurred_at`、`schema_version`、`copy_id`、`student_id`、`loan_id`、`can_undo`、`cannot_undo_code`、`cannot_undo_message`、`blocking_operations`（每项含 `operation_id`、`kind`、`occurred_at`、`shared_resources`）、`violations`（每项 `code`+`message`）、`undo_record`、`versions`（`COPY:`/`STUDENT:`/`LOAN:` 当前版本）、`resources`（被引用资料的只读展示字段）。
 - 原因码：`BLOCKED`、`VIOLATES_RULES`、`ALREADY_UNDONE`、`UNDO_NOT_REVERSIBLE`、`NOT_UNDOABLE_KIND`、`UNSUPPORTED_SCHEMA`（`schema_version != 1`），以及本实现补充的 `UNSUPPORTED_SNAPSHOT`（快照缺失或无法解析，无法按快照试算）。`can_undo=true` 时 `cannot_undo_code` 为 null。
 - 判定顺序：UNDO → 非撤销类型 → 已撤销 → 快照版本 → 快照完整性 → 阻断 → 试算；阻断优先于试算，二者互斥。
-- 试算违规码：`COPY_ALREADY_ON_LOAN`、`STUDENT_LIMIT_REACHED`、`COPY_UNAVAILABLE`、`COPY_ON_LOAN`、`LOAN_MISSING`。`BORROW`（转 VOIDED 释放额度）与 `RENEW`（恢复到期与次数）不涉及复用在借，恒不违规。
+- 试算违规码：`COPY_ALREADY_ON_LOAN`、`STUDENT_LIMIT_REACHED`、`COPY_UNAVAILABLE`、`COPY_ON_LOAN`、`LOAN_MISSING`；失效检查另见下方第二轮评审注记。Story 3.4 新增建档撤销的 `EFFECTIVE_REFERENCE`：仍有未撤销的借阅引用（含已归还、遗失）时拒绝撤销建档。`BORROW`（转 VOIDED 释放额度）与 `RENEW`（恢复到期与次数）不涉及复用在借，恒不违规。
 - 两册上限复用 `students/policies.py` 的新常量 `ACTIVE_LOAN_LIMIT`（值仍为 2，仅提取口径，不改写策略行为）；册况按当前 `BookCopy.condition` 判定，因为恢复判定只允许依据操作快照与资源关联，而册况不在本故事的快照契约内。
+  - 后续取代：上一句是 3.2 冻结时口径，已由 3.3 的 Spec Change Log ②取代；当前按目标 `before_fields` 的册况快照试算，字段缺失时才取当前册况。
 - 页面与接口均拒绝任何额外/重复查询参数（400）；页面未登录跳转登录，接口未登录 401；未知编号 404 且不返回编号、资料或版本。
 - 唯一快照版本常量 `SNAPSHOT_VERSION = 1` 位于 `history/undo.py`；后续 3.3 提交侧可复用该读取口径，但不得把预览结果当作授权。
 - 第二轮评审（下表 `blind-*`/`edge-*`/`verification-*`）修正：`shared_resources` 按 TEAM-CONTRACT 改回 `COPY:n`/`STUDENT:n` 版本键；试算新增 `COPY_INACTIVE`/`STUDENT_INACTIVE`（失效资料不可恢复在借或破损）；阻断页与不可试算页不再声明"恢复后仍满足"；补充时区标注、借阅编号与阻断页链接；补齐 resources/undo_record/互斥/失效/合同键五类断言。交付口径以本轮为准。
 
 ## Spec Change Log
+
+- 2026-12-12 文档同步：补记 3.3 对册况试算的取代、3.4 对建档撤销的扩展及 `EFFECTIVE_REFERENCE`；不修改原冻结意图，不新增实现或测试结果。
 
 ## Review Triage Log
 
@@ -107,7 +114,11 @@ context: ['_bmad-output/implementation-artifacts/epic-3-context.md']
 
 可撤销类型限 `BORROW/RENEW/RETURN/MARK_LOST/REPAIR`；`REGISTER_COPY/REGISTER_STUDENT` 返回 `NOT_UNDOABLE_KIND`（属 3.4），`UNDO` 返回 `UNDO_NOT_REVERSIBLE`，已撤销目标返回 `ALREADY_UNDONE`。阻断优先于试算：有阻断时不再报违规，避免两条原因互相掩盖。
 
+后续扩展：上一段的类型限制是本故事冻结时的边界；3.4 已将两类 `REGISTER_*` 纳入预览与逐笔撤销，并检查有效借阅引用。`UNDO` 仍不可撤销，阻断仍优先于试算。
+
 试算按快照 `before_fields`：`BORROW` → 借阅转 VOIDED、释放册与学生；`RENEW` → 恢复原到期与次数；`RETURN/MARK_LOST` → 恢复 ACTIVE、清结束字段；`REPAIR` → 册恢复 DAMAGED。三类不变量：恢复 ACTIVE 时同册无其他 ACTIVE、该学生 ACTIVE 数 ≤2、册况为 GOOD；恢复 DAMAGED 时该册无 ACTIVE 借阅。
+
+后续取代：上述恢复与试算的册况以 3.3 的目标快照口径为准；`REPAIR` 在现实现中通过 `_restored_condition` 优先读取 `before_fields`，而非无条件写死 DAMAGED。
 
 ## Verification
 

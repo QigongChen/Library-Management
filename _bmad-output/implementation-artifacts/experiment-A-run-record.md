@@ -127,7 +127,7 @@ X经历先实现再公共P1修正，Y从P1中立底座起步；已有探索与�
 
 这是验收交付后的统一补充复核，评审者已知已有差异，X/Y 评审历史不同，不能作为盲审或原始首轮通过率。仅 F2 有明确 AD-4 关联，不把其他合同差异全部计作 ADR 冲突。[完整补充复核](experiment-A-evidence/supplementary-review-2026-12-12.md)和[机器结果](experiment-A-evidence/reassessment-summary.json)
 
-Y 原始完整会话经本机查找仍未取得，已请求原操作者提供。历史段落中“原 Y 未重跑”及“缺同口径评审”为当时状态，原会话轮数和原始首轮独立评审仍缺失，本次补测单列。[会话来源状态](experiment-A-evidence/Y-conversation-source-status.md)
+来源查找阶段曾未取得 Y 原会话并请求原操作者提供；该缺口已由下节“原 Y 会话找回补充”更新，当前已有完整可见文字及轮数，图片仅保留路径。历史段落中“原 Y 未重跑”为当时状态；原始同口径首轮独立评审仍缺失，本次补测继续单列。[会话来源状态](experiment-A-evidence/Y-conversation-source-status.md)
 
 
 ## 2026-12-12 原Y会话找回补充

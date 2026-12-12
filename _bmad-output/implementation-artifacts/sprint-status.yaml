@@ -1,4 +1,5 @@
-# 2026-12-11 已确认 E1～E4 共 15 张故事卡。开发和测试尚未开始。
+# 当前：E1～E4 共15张故事已完成；下列日期注释保留阶段历史，当前状态以 development_status/action_items 为准。
+# 2026-12-11 规划阶段：已确认 E1～E4 共15张故事卡，当时开发和测试尚未开始。
 # 状态只记录本次实际进展，不能作为 M1/M2 或课程验收证明。
 # 2026-12-11：uv及本机目标栈检查通过，1.1规格为draft；用户确认M1/M2尚未通过，暂不写应用代码，1.1保持backlog。
 # 后续：用户明确确认M1/M2已通过并批准1.1；实现、19项测试及内置评审完成，等待人工验收，不标done。上方注释为规划/环境阶段历史。
@@ -82,13 +83,13 @@ action_items:
     epic: 3
     action: "给 spec-3-2 与 spec-3-3 加已被后续故事取代的注记"
     owner: "cqg"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
   - id: "epic-3-retro-item-2-回写-team-contract-的-undo_preview-返回形状"
     epic: 3
     action: "回写 TEAM-CONTRACT 的 undo_preview 返回形状"
     owner: "cqg"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
   - id: "epic-3-retro-item-3-统一资源版本键与有界-id-校验"
     epic: 3
@@ -112,7 +113,7 @@ action_items:
     epic: 3
     action: "在合同记录 history 复用 loans.views 的现状"
     owner: "cqg"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
   - id: "epic-3-retro-item-7-为-e2-或-e4-补一份回顾"
     epic: 3
@@ -122,3 +123,5 @@ action_items:
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
 
 # 2026-12-12 交付核对：行动项 5 已由 07a021d 的统一文本规则完成，337 项回归通过。其余行动项保持原状态。
+
+# 2026-12-12 文档同步：行动项1（旧规格后续扩展注记）、2（undo_preview实装17键及子项合同）、6（history复用loans.views说明）已完成，转done；5沿用已完成记录。3、4、7保持open。未修改业务代码或重新运行测试。

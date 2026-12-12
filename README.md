@@ -31,7 +31,7 @@
 
 三名成员均使用 Codex，结合 BMAD Method 6.12.4 的技能和工作流组织规划、实现、测试、评审及交付。智能体辅助读取材料、生成草稿和实现、执行检查、整理证据，成员负责范围确认、方案取舍、人工复核和交付核对。
 
-蓝志民和陈啟功的模型按本次用户提供的名称记为 GPT 6.1，未取得两人的逐轮模型元数据。王嘉铭当前聊天的可核验标识为 gpt-6.1-sol、gpt-6.2-sol，详见[模型元数据来源](_bmad-output/implementation-artifacts/decision-evidence/course-notice-and-model-provenance.json)。队友的声明不能替代实验 Y 当时精确模型、时间和上下文的原始记录。关键人工判断及消息见[决策日志](decision-log.md)和[证据目录](_bmad-output/implementation-artifacts/decision-evidence/)。
+蓝志民和陈啟功的模型按本次用户提供的名称记为 GPT 6.1，其他队友会话尚无逐轮模型元数据。王嘉铭当前聊天的可核验标识为 gpt-6.1-sol、gpt-6.2-sol，详见[模型元数据来源](_bmad-output/implementation-artifacts/decision-evidence/course-notice-and-model-provenance.json)。另已找回实验 Y 的原始会话，7 条逐轮上下文均为 `gpt-6.1-sol / high`，时间和来源见 [Y 来源归档](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-visible-conversation.json)。这些标识不代表精确后端构建版本，也不证明其他会话配置。关键人工判断及消息见[决策日志](decision-log.md)和[证据目录](_bmad-output/implementation-artifacts/decision-evidence/)。
 
 ## Windows 冷启动
 

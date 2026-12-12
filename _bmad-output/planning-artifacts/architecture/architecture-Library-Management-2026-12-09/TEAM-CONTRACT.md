@@ -1,12 +1,12 @@
 ---
 title: 三人数据与接口合同
 status: final
-updated: 2026-12-09
+updated: 2026-12-12
 ---
 
 # 三人数据与接口合同
 
-受[主干AD-1至AD-9](ARCHITECTURE-SPINE.md)约束，技术基线、保守撤销依赖及纠错边界已确认。设计默认机制作为三人共同合同；若实现验证发现不适用，先改合同再同步调用方，不各自另造规则。这里不是已有代码或运行结果。
+受[主干AD-1至AD-9](ARCHITECTURE-SPINE.md)约束，技术基线、保守撤销依赖及纠错边界已确认。设计默认机制作为三人共同合同；若实现验证发现不适用，先改合同再同步调用方，不各自另造规则。本文同时保留获批设计与注明日期的实装接口回写，合同本身不替代测试或人工验收证据。
 
 ## 数据约定
 
@@ -110,13 +110,33 @@ HTML成功POST用303跳转到受保护收据/详情；验证错误400、业务�
 | history | copy_code,title,class_name,student_no,name | operation_id,kind,copy_id可空,student_id可空,loan_id可空,原始输入,前后业务字段,occurred_at,account显示名,operator_name,operator_student_no,is_undone,undo_record可空 |
 | overdue | class_name,student_no,name,copy_code,title | loan_id,copy_id,copy_code,title,student_id,class_name,student_no,name,due_on,overdue_days |
 
-history中的原始输入/前后业务字段键固定为`input`、`before_fields`、`after_fields`，账号显示键为`account_name`；undo_record固定为`{undo_operation_id,reason,occurred_at,operator_name,operator_student_no}`。Loan中的versions包含LOAN及所属COPY/STUDENT。copies的unavailable_reasons为有序代码数组（LOST、DAMAGED、ON_LOAN），可有多项；is_available等价于该数组为空；current_loan_id无在借时为null。失效资料仅在history及registration_preview中返回，不能通过正常列表选入新业务。
+history中的原始输入/前后业务字段键固定为`input`、`before_fields`、`after_fields`，账号显示键为`account_name`；undo_record固定为`{undo_operation_id,reason,occurred_at,operator_name,operator_student_no}`。Loan中的versions包含LOAN及所属COPY/STUDENT。copies的unavailable_reasons为有序代码数组（LOST、DAMAGED、ON_LOAN），可有多项；is_available等价于该数组为空；current_loan_id无在借时为null。失效资料可在history、undo_preview及registration_preview中返回，不能通过正常列表选入新业务。
 
-建档重登另设受保护只读`registration_preview`（GET /registrations/preview）：filters为resource_type=COPY/STUDENT及对应copy_code或class_name＋student_no，精确查询含失效的旧键；返回`{as_of,resource_type,existing_id,existing_record,is_effective,versions,can_reregister}`。existing_record形状见命令合同。无旧键时existing_id/existing_record/is_effective为null、versions为空对象、can_reregister=false，此时应走新建而非重新生效；已有效时can_reregister=false；已失效且无有效引用时为true，返回原ID及当前版本供重新生效表单使用。仅此预览和history可读取失效资料，不在正常选择列表混入。POST仍重查引用与版本；预览不能保证随后成功。
+建档重登另设受保护只读`registration_preview`（GET /registrations/preview）：filters为resource_type=COPY/STUDENT及对应copy_code或class_name＋student_no，精确查询含失效的旧键；返回`{as_of,resource_type,existing_id,existing_record,is_effective,versions,can_reregister}`。existing_record形状见命令合同。无旧键时existing_id/existing_record/is_effective为null、versions为空对象、can_reregister=false，此时应走新建而非重新生效；已有效时can_reregister=false；已失效且无有效引用时为true，返回原ID及当前版本供重新生效表单使用。此预览、undo_preview和history可读取失效资料，不在正常选择列表混入。POST仍重查引用与版本；预览不能保证随后成功。
 
 完整BORROW数据例：payload=`{"copy_id":12,"student_id":8}`，context中的request_id为`e87629a0-31e2-4bb1-b065-cf7c01cc9d77`、operator_id为1、expected_versions=`{"COPY:12":3,"STUDENT:8":2}`；account由服务端会话提供。成功返回`{"operation_id":101,"request_id":"e87629a0-31e2-4bb1-b065-cf7c01cc9d77","affected_ids":{"copy_ids":[12],"student_ids":[8],"loan_ids":[33]},"versions":{"COPY:12":4,"STUDENT:8":3,"LOAN:33":1},"message":"借出成功"}`。例子为模拟协议值，非已产生的操作或测试结果。
 
-dashboard固定返回`{as_of,today,total_copies,available_copies,on_loan_copies,overdue_loans}`，不加items封套。request_receipt过滤键request_id，返回`{as_of,request_id,result}`；result为原CommandResult。undo_preview过滤键operation_id，返回`{as_of,operation_id,can_undo,blocking_operations,versions}`；blocking_operations元素为`{operation_id,kind,shared_resources}`，shared_resources使用上述版本键格式。can_undo是预览时依赖及候选恢复校验的结果，不能当作POST授权。预览不触发写入。
+dashboard固定返回`{as_of,today,total_copies,available_copies,on_loan_copies,overdue_loans}`，不加items封套。request_receipt过滤键request_id，返回`{as_of,request_id,result}`；result为原CommandResult。
+
+### undo_preview 实装合同（2026-12-12 回写）
+
+`query('undo_preview', {operation_id}, account)` 仅接受一个有界正整数操作编号，经同一 read 快照返回以下 17 个顶层字段，不使用 items 分页封套：
+
+`{as_of,today,operation_id,kind,occurred_at,schema_version,copy_id,student_id,loan_id,can_undo,cannot_undo_code,cannot_undo_message,blocking_operations,violations,undo_record,versions,resources}`
+
+- `as_of` 为本次查询时刻，`today` 为北京时间业务日期；`occurred_at` 为目标操作的北京时间 ISO 时刻。`copy_id/student_id/loan_id` 不适用时为 null。
+- `blocking_operations` 按操作编号降序，每项为 `{operation_id,kind,occurred_at,shared_resources}`；`shared_resources` 是 `COPY:n`/`STUDENT:n` 版本键数组，时刻同为北京时间 ISO 格式。
+- `violations` 每项为 `{code,message}`。有后续阻断时不进行恢复试算，故阻断与违规结果不同时出现。3.4 的建档试算可返回 `EFFECTIVE_REFERENCE`，禁止在仍有未撤销借阅引用时撤销建档。
+- `can_undo=true` 时 `cannot_undo_code=null`，消息说明可撤销；否则返回原因码和中文说明。`UNDO` 自身不可撤销。
+- `undo_record` 无撤销记录时为 null；已有时为 `{undo_operation_id,reason,occurred_at,operator_name,operator_student_no}`，时刻使用北京时间 ISO 格式。
+- `versions` 为目标涉及且仍存在资源的当前版本字典，键为 `COPY:n`/`STUDENT:n`/`LOAN:n`。
+- `resources` 为目标及阻断项涉及的册/学生只读展示字典，键为 `COPY:n` 或 `STUDENT:n`。册值为 `{copy_code,title,condition,is_effective}`；学生值为 `{class_name,student_no,name,is_effective}`。此纠错预览可展示失效资料，不将其混入正常业务选择列表。
+
+`can_undo` 仅表示本次预览的依赖及候选恢复判断，不构成 POST 授权。提交在写事务内重查身份、版本、依赖和恢复规则；预览不触发写入。当前预览的快照形态检查与提交的字段级恢复校验仍存在深度差异，异常外部快照可能在预览后被提交拒绝；该技术债见 E3 回顾 F6，本次合同回写未修改代码。以上字段直接核对 `history/undo.py` 的 `undo_preview/_blocking/_undo_record/_resources`，不沿用原回顾“14 键”的误计。
+
+### 当前 HTTP 层复用关系
+
+`history/views.py` 直接从 `loans.views` 导入 `failure` 和 `receipt_redirect`，分别复用失败响应及成功 303 收据跳转。这是现有跨应用视图层依赖；修改这两个函数的签名或行为需同时核对 history 调用点。业务读写仍分别经统一 `query/execute`。本次仅补合同说明，未下沉 helper 或消除该耦合；后续重构另行验证。
 
 - 总册数：is_effective的BookCopy数，含破损/遗失，不含撤销建档。
 - 可借册数：有效、GOOD且无ACTIVE的册数；在借册数：ACTIVE对应册数。
