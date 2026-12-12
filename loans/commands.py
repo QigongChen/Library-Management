@@ -7,6 +7,7 @@ from students.policies import borrow_eligibility
 from library_core.commands import Mutation
 from library_core.errors import DomainError, invalid
 from library_core.serialization import MAX_ID
+from library_core.text import business_text
 from .models import Loan
 
 
@@ -147,9 +148,7 @@ class Return:
         note = payload.get('damage_note', '')
         if type(note) is not str:
             raise invalid('破损备注必须为文本。', field='damage_note')
-        if '\x00' in note:
-            raise invalid('破损备注不能包含空字符。', field='damage_note')
-        note = note.strip()
+        note = business_text(note, 'damage_note')
         if condition == BookCopy.Condition.DAMAGED and not note:
             raise invalid('破损归还必须填写备注。', field='damage_note')
         if len(note) > 1000:

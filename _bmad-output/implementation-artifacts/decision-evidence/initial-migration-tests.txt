@@ -1,0 +1,9 @@
+Found 1 test(s).
+test_upgrade_and_reverse_preserve_existing_audit_rows (library_core.tests.test_audit_migrations.AuditMigrationTests.test_upgrade_and_reverse_preserve_existing_audit_rows) ... ok
+Skipping setup of unused database(s): default, read.
+System check identified no issues (0 silenced).
+
+----------------------------------------------------------------------
+Ran 1 test in 2.379s
+
+OK

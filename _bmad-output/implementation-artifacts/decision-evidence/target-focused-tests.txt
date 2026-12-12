@@ -1,0 +1,20 @@
+Creating test database for alias 'default'...
+
+Destroying old test database for alias 'default'...
+
+...........Query failure
+Traceback (most recent call last):
+  File "C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\repo\library_core\queries.py", line 34, in query
+    return _query(name, filters, authenticated_account)
+  File "C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\repo\library_core\queries.py", line 67, in _query
+    raise ValueError('Invalid query output') from None
+ValueError: Invalid query output
+.............................
+----------------------------------------------------------------------
+Ran 40 tests in 11.846s
+
+OK
+Destroying test database for alias 'default'...
+
+Found 40 test(s).
+System check identified no issues (0 silenced).

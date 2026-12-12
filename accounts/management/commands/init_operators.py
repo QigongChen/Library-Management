@@ -5,6 +5,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from accounts.models import Operator
+from library_core.errors import DomainError
+from library_core.text import business_text
 
 
 def unique_keys(pairs):
@@ -33,7 +35,10 @@ def load_candidates(path):
             value = entry[key]
             if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
                 raise CommandError(f'{key} 必须是非空字符串，最多 {limit} 字符。')
-            normalized[key] = value.strip()
+            try:
+                normalized[key] = business_text(value, key)
+            except DomainError as error:
+                raise CommandError(error.message) from None
             try:
                 normalized[key].encode('utf-8')
             except UnicodeEncodeError:

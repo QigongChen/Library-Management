@@ -1,5 +1,6 @@
 """One field boundary shared by the form and directly invoked policy/query."""
 from library_core.errors import DomainError, invalid
+from library_core.text import business_text
 
 FIELDS = {'copy_code': (64, '册号'), 'title': (200, '书名'), 'author': (100, '作者')}
 # Optional, HTML-adapted declaration that a re-registration targets the archived
@@ -11,7 +12,7 @@ def text_field(value, field, *, optional=False):
     maximum, label = FIELDS[field]
     if type(value) is not str:
         raise invalid(f'{label}必须为文本。', field=field)
-    value = value.strip()
+    value = business_text(value, field)
     if (not optional and not value) or len(value) > maximum:
         raise invalid(f'{label}不能为空且最多{maximum}个字符。', field=field)
     return value

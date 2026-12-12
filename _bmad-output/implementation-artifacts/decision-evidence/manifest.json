@@ -1,0 +1,115 @@
+{
+  "source_filename": "rollout-2026-12-11T16-29-39-01a26438-e394-7421-aab8-bde78d04818a.jsonl",
+  "source_thread_id": "01a26438-e394-7421-aab8-bde78d04818a",
+  "selection": "Source message lines listed below, including both user review replies and assistant proposals.",
+  "source_snapshot_line_count": 2995,
+  "messages": [
+    {
+      "source_line": 344,
+      "export_line": 1,
+      "timestamp_utc": "2026-12-11T09:21:53.326Z",
+      "role": "assistant",
+      "raw_line_sha256_utf8": "56c26e21e8984c9cdf969c6b06393e3b6a3fdbfd0539db81676cbdc28c17de20"
+    },
+    {
+      "source_line": 351,
+      "export_line": 2,
+      "timestamp_utc": "2026-12-11T09:29:43.814Z",
+      "role": "user",
+      "raw_line_sha256_utf8": "248fa052c82807fe91711e3598610f547213c7496bbf4afa6a7bad528f836f76"
+    },
+    {
+      "source_line": 356,
+      "export_line": 3,
+      "timestamp_utc": "2026-12-11T09:29:52.180Z",
+      "role": "assistant",
+      "raw_line_sha256_utf8": "78a241327693cf4f7eae3779366e2e5319a8671a53993aa7a324705054424a46"
+    },
+    {
+      "source_line": 363,
+      "export_line": 4,
+      "timestamp_utc": "2026-12-11T09:31:15.967Z",
+      "role": "user",
+      "raw_line_sha256_utf8": "ff4862c4271b4920c23084d64bf03a845b173335c605ae93bfc1649a152ed3b9"
+    },
+    {
+      "source_line": 444,
+      "export_line": 5,
+      "timestamp_utc": "2026-12-11T09:37:13.099Z",
+      "role": "assistant",
+      "raw_line_sha256_utf8": "eda8e85e37ef6f3b7e137d451de1bad868cb65300416a8f05479da66f580bb1c"
+    },
+    {
+      "source_line": 451,
+      "export_line": 6,
+      "timestamp_utc": "2026-12-11T09:39:00.405Z",
+      "role": "user",
+      "raw_line_sha256_utf8": "a65e8e8b686fa7a82f98c565193c784f8f7f27ef88dd638495580a827c775c21"
+    },
+    {
+      "source_line": 564,
+      "export_line": 7,
+      "timestamp_utc": "2026-12-11T09:44:25.725Z",
+      "role": "assistant",
+      "raw_line_sha256_utf8": "3bae0c2721898195e868880592a6886cfc6c970d82184c87509f45fe5d01b6ab"
+    },
+    {
+      "source_line": 571,
+      "export_line": 8,
+      "timestamp_utc": "2026-12-11T09:45:18.989Z",
+      "role": "user",
+      "raw_line_sha256_utf8": "f1889b2d4bcf56b9018d33295e9b1c3ac6772ca4e0fe3c6321142fa01ad074ae"
+    },
+    {
+      "source_line": 607,
+      "export_line": 9,
+      "timestamp_utc": "2026-12-11T09:46:21.088Z",
+      "role": "assistant",
+      "raw_line_sha256_utf8": "7e83b06393094a8708f296c60165e1634508b0057e45cf274d730a5a8d0d4c8a"
+    },
+    {
+      "source_line": 614,
+      "export_line": 10,
+      "timestamp_utc": "2026-12-11T09:48:28.070Z",
+      "role": "user",
+      "raw_line_sha256_utf8": "edc7eae38ecf4e841d311c46d598e7552ead8f66e003555e6ecb7755c95be87a"
+    },
+    {
+      "source_line": 2791,
+      "export_line": 11,
+      "timestamp_utc": "2026-12-12T10:59:13.755Z",
+      "role": "user",
+      "raw_line_sha256_utf8": "4af38d1529bbd6783533357481d7f991c6bb2d035dd71c0910be017be8ca9912"
+    },
+    {
+      "source_line": 2801,
+      "export_line": 12,
+      "timestamp_utc": "2026-12-12T10:59:43.595Z",
+      "role": "assistant",
+      "raw_line_sha256_utf8": "d889ba2581ac19de55d2a1ed745a47abdd29f5b34e123914995ced5b77ac8b19"
+    },
+    {
+      "source_line": 2808,
+      "export_line": 13,
+      "timestamp_utc": "2026-12-12T11:02:44.925Z",
+      "role": "user",
+      "raw_line_sha256_utf8": "098080d19e8519703341134b051233fbb611d05cd47898d2cc26850688c3f48a"
+    },
+    {
+      "source_line": 2942,
+      "export_line": 14,
+      "timestamp_utc": "2026-12-12T11:16:06.522Z",
+      "role": "assistant",
+      "raw_line_sha256_utf8": "aa517231264648b92fb767658610c228063d66217bf85e96a5a96733f18c9c53"
+    },
+    {
+      "source_line": 2949,
+      "export_line": 15,
+      "timestamp_utc": "2026-12-12T11:17:42.705Z",
+      "role": "user",
+      "raw_line_sha256_utf8": "3c54a5ca9c18e2e4285c757078762c71c51ab9c329639674b801ed49bd3e6d16"
+    }
+  ],
+  "export_sha256": "cdb8e43af124622cb7ba7f63a811a18491599058fc10f2e50b751b2a2ccb5cd3",
+  "scope": "Unmodified selected source message lines. Hashes verify correspondence and integrity, not independent identity certification."
+}

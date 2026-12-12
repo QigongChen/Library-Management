@@ -1,0 +1,3 @@
+# Preserve original-message hashes and captured test-output bytes on checkout.
+conversation-excerpt.jsonl -text
+*.txt -text

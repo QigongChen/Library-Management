@@ -1,0 +1,35 @@
+test_get_choice_iteration_failure_preserves_query_url_without_retry_db_access (students.tests.test_views.StudentViewTests.test_get_choice_iteration_failure_preserves_query_url_without_retry_db_access) ... ok
+test_missing_invalid_operator_csrf_and_extra_fields_have_no_side_effect (students.tests.test_views.StudentViewTests.test_missing_invalid_operator_csrf_and_extra_fields_have_no_side_effect) ... ok
+test_preexecute_database_faults_use_db_free_retry_form (students.tests.test_views.StudentViewTests.test_preexecute_database_faults_use_db_free_retry_form) ... ok
+test_real_pagination_links_filters_and_loan_projection_labels (students.tests.test_views.StudentViewTests.test_real_pagination_links_filters_and_loan_projection_labels) ... ok
+test_receipt_account_isolation_unknown_and_filter_validation (students.tests.test_views.StudentViewTests.test_receipt_account_isolation_unknown_and_filter_validation) ... ok
+test_receipt_notfound_and_transient_failure_keep_same_get_retry (students.tests.test_views.StudentViewTests.test_receipt_notfound_and_transient_failure_keep_same_get_retry) ... ok
+test_rendered_form_csrf_identity_hidden_fields_and_navigation (students.tests.test_views.StudentViewTests.test_rendered_form_csrf_identity_hidden_fields_and_navigation) ... ok
+test_retry_preserves_duplicate_unknown_and_invalid_uuid_inputs (students.tests.test_views.StudentViewTests.test_retry_preserves_duplicate_unknown_and_invalid_uuid_inputs) ... ok
+test_retry_same_form_returns_same_receipt_and_conflict_keeps_id_no_list (students.tests.test_views.StudentViewTests.test_retry_same_form_returns_same_receipt_and_conflict_keeps_id_no_list) ... ok
+test_shared_receipt_details_and_recovery_link_destinations (students.tests.test_views.StudentViewTests.test_shared_receipt_details_and_recovery_link_destinations) ... ok
+test_two_windows_submit_explicit_distinct_identity (students.tests.test_views.StudentViewTests.test_two_windows_submit_explicit_distinct_identity) ... ok
+test_file_database_session_survives_restart_but_logged_out_cookie_does_not (accounts.tests.test_restart.RestartPersistenceTests.test_file_database_session_survives_restart_but_logged_out_cookie_does_not) ... ok
+
+======================================================================
+ERROR: test_damaged_return_then_repair_retains_history_and_replays_both_receipts (loans.tests.test_return_repair.ReturnRepairTests.test_damaged_return_then_repair_retains_history_and_replays_both_receipts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\repo\loans\tests\test_return_repair.py", line 122, in test_damaged_return_then_repair_retains_history_and_replays_both_receipts
+    returned = execute('RETURN', payload, self.return_context)
+  File "C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\repo\library_core\commands.py", line 90, in execute
+    return _execute(command_name, payload, context)
+  File "C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\repo\library_core\commands.py", line 121, in _execute
+    prepared = policy.validate(loads_object(dumps(original)))
+  File "C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\repo\loans\commands.py", line 151, in validate
+    note = business_text(note, 'damage_note')
+  File "C:\Users\Mathematics\Documents\Codex\2026-12-11\https-github-com-qigongchen-library-management\work\repo\library_core\text.py", line 12, in business_text
+    raise invalid('���ܰ��������ַ���', field=field)
+library_core.errors.DomainError: ���ܰ��������ַ���
+
+----------------------------------------------------------------------
+Ran 336 tests in 265.008s
+
+FAILED (errors=1)
+Destroying test database for alias 'default' ('C:\Users\Mathematics\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{8d26bb76-0ffb-4661-b2ff-f3c2f6436814}\Temp\library-tests-9736.sqlite3')...
+

@@ -146,3 +146,10 @@ RETURN接受GOOD或DAMAGED。破损备注去除首尾空白后须为1至1000字�
 Story 2.5：受保护的GET /loans/:id/lost调用mark_lost_form，仅接受严格正整数loan_id，无额外参数。单read快照返回as_of、today、loan_id、status、borrowed_on、due_on、copy、student、三versions及can_mark_lost/mark_lost_block_code/mark_lost_eligibility_message；loans元素增加can_mark_lost。不存在或失效资料返回NOT_FOUND。MARK_LOST仅接受loan_id；先校验三版本，再按ALREADY_ENDED→COPY_UNAVAILABLE（册已LOST）判断领域资格。成功只把Loan.status与Copy.condition置LOST，ended_at取锁后服务端时刻，三版本各加一，保留原学生、日期及续借次数；快照只含实际修改字段，资源关联COPY/STUDENT。POST显式确认及选择管理员，成功303到原号收据；失败保留原号和内容，可补选失效管理员。遗失记录显示结束时间并与归还区分，退出当前额度/逾期，册仍计有效总册且不可借、不可修复。
 
 Story 4.1：独立reports模块注册既有overdue查询，GET /overdue通过统一query边界获取名单，不要求声明操作者。仅ACTIVE、due_on<服务端北京today且学生/册均有效的借阅参与，保持上述字段、筛选、分页和due_on/loan_id升序合同。页面显示查询时刻和逐笔名单，GET筛选和翻页保留条件，重复参数拒绝；错误页不返回业务行，页面防缓存。名单只供人工核对提醒，不发送消息、不建立任务、不新增业务记录/版本/审计/收据。恢复状态先用夹具独立验证，与3.3真实撤销命令的联调另行复验；不新增JSON HTTP API或迁移。
+
+
+## 2026-12-12 人工复核增量
+
+AD-4/8 的只追加约束由 `library_core.0003` 的 SQLite 触发器同时保护 Operation、OperationResource、RequestReceipt、UndoRecord，拒绝直接 UPDATE、DELETE 及主键/唯一键冲突的替换插入。SQLite 文件和 DDL 权限需要系统级管理。测试清理由专用测试运行器在 flush 事务内撤下并恢复保护，常规业务入口继续受保护。
+
+业务文本共用 `library_core.text.business_text`，先 strip 后拒绝 Unicode Cc，含内部换行/制表符、C0/C1 与 DEL；trim 后长度和必填约束沿用各字段合同。覆盖册资料、学生资料、管理员候选、归还备注、撤销原因及复用字段校验的查询入口，保留原请求摘要。历史快照与旧资料不批量清洗，撤销恢复仍按保存的快照进行。密码和账号由认证模块处理。该增量来自用户第 10、14 项人工选择，见根目录 decision-log.md。

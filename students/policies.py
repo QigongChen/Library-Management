@@ -1,6 +1,7 @@
 """Student policies run exclusively inside the shared command/query boundaries."""
 from library_core.commands import Mutation
 from library_core.errors import DomainError, invalid
+from library_core.text import business_text
 from loans.references import effective_references
 from .models import Student
 
@@ -16,13 +17,11 @@ ACTIVE_LOAN_LIMIT = 2
 def text_field(value, field, *, required=False):
     if type(value) is not str:
         raise invalid('请输入文本。', field=field)
-    value = value.strip()
+    value = business_text(value, field)
     if required and not value:
         raise invalid('此项不能为空。', field=field)
     if len(value) > FIELD_LIMITS[field]:
         raise invalid(f'最多输入 {FIELD_LIMITS[field]} 个字符。', field=field)
-    if any(ord(char) < 32 or ord(char) == 127 for char in value):
-        raise invalid('不能包含控制字符。', field=field)
     return value
 
 

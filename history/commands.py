@@ -19,6 +19,7 @@ from library_core.commands import Mutation
 from library_core.errors import DomainError, invalid
 from library_core.models import UndoRecord
 from library_core.serialization import MAX_ID
+from library_core.text import business_text
 from loans.models import Loan
 from students.models import Student
 from .undo import REASONS, evaluate
@@ -50,9 +51,7 @@ def undo_payload(payload):
     reason = payload['reason']
     if type(reason) is not str:
         raise invalid('撤销原因必须为文本。', field='reason')
-    if '\x00' in reason:
-        raise invalid('撤销原因不能包含空字符。', field='reason')
-    reason = reason.strip()
+    reason = business_text(reason, 'reason')
     if not reason:
         raise invalid('请填写撤销原因。', field='reason')
     if len(reason) > 1000:

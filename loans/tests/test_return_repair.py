@@ -118,7 +118,10 @@ class ReturnRepairTests(TransactionTestCase):
 
     def test_damaged_return_then_repair_retains_history_and_replays_both_receipts(self):
         payload = dict(self.return_payload, return_condition='DAMAGED', damage_note='  封面撕裂\n书角压折  ')
-        with patch('library_core.commands.server_now', return_value=self.instant):
+        # Seed a pre-rule receipt containing the historical multiline note.
+        # Only its creation uses the old normalizer. Replays use current rules.
+        with patch('library_core.commands.server_now', return_value=self.instant), patch(
+                'loans.commands.business_text', side_effect=lambda value, field: value.strip()):
             returned = execute('RETURN', payload, self.return_context)
         repair_snapshot = query('repair_form', self.repair_payload, self.account)
         self.assertTrue(repair_snapshot['can_repair'])
@@ -152,7 +155,7 @@ class ReturnRepairTests(TransactionTestCase):
         self.assertEqual((Operation.objects.count(), RequestReceipt.objects.count()), (2, 2))
 
     def test_reject_invalid_return_without_changes(self):
-        for note in ('', ' \u3000\n ', '\x00', '损' * 1001, 123):
+        for note in ('', ' \u3000\n ', '\x00', '封面\n破损', '损' * 1001, 123):
             self.reject('INVALID_INPUT', 'RETURN',
                         dict(self.return_payload, return_condition='DAMAGED', damage_note=note),
                         self.return_context, field='damage_note')

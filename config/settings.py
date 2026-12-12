@@ -69,6 +69,7 @@ DATABASES['read'] = {
     'TEST': {'MIRROR': 'default'},
 }
 DATABASE_ROUTERS = ['library_core.routers.MigrationRouter']
+TEST_RUNNER = 'library_core.test_runner.AuditTestRunner'
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},

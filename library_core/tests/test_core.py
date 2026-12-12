@@ -329,10 +329,17 @@ class CoreTests(TransactionTestCase):
                     query('bad', {}, self.account)
             self.assertEqual((error.exception.code, error.exception.status), ('INTERNAL_ERROR', 500))
             self.assertFalse(connections['read'].in_atomic_block)
-        execute('REPAIR', {'marker': 'receipt'}, self.context)
-        # Deliberate storage corruption via raw SQL bypasses append-only API.
-        with connections['default'].cursor() as cursor:
-            cursor.execute('UPDATE library_core_requestreceipt SET result_json = %s', ['bad'])
+        # Simulate a malformed historical receipt at insertion. Updates are now
+        # rejected by database triggers, including raw SQL.
+        create_receipt = RequestReceipt.objects.create
+
+        def malformed_receipt(**values):
+            return create_receipt(**dict(values, result_json='bad'))
+
+        with patch('library_core.commands.RequestReceipt.objects.using') as manager:
+            manager.return_value.create.side_effect = malformed_receipt
+            manager.return_value.filter.return_value.first.return_value = None
+            execute('REPAIR', {'marker': 'receipt'}, self.context)
         for call, logger in [(lambda: query('request_receipt', {'request_id': self.context.request_id}, self.account), 'library_core.queries'),
                               (lambda: execute('REPAIR', {'marker': 'receipt'}, self.context), 'library_core.commands')]:
             with self.assertLogs(logger, level='ERROR'), self.assertRaises(DomainError) as error:
