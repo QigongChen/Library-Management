@@ -1,0 +1,843 @@
+diff --git a/history/apps.py b/history/apps.py
+index 20b47ec..eec9bad 100644
+--- a/history/apps.py
++++ b/history/apps.py
+@@ -7,4 +7,6 @@ class HistoryConfig(AppConfig):
+     def ready(self):
+         from library_core.queries import QUERY_POLICIES
+         from .queries import history
++        from .undo import undo_preview
+         QUERY_POLICIES['history'] = history
++        QUERY_POLICIES['undo_preview'] = undo_preview
+diff --git a/history/urls.py b/history/urls.py
+index fb1b0d8..26bfb14 100644
+--- a/history/urls.py
++++ b/history/urls.py
+@@ -1,3 +1,9 @@
+ from django.urls import path
+ from . import views
+-urlpatterns = [path('history', views.records, name='history'), path('history/query', views.api, name='history-query')]
++
++urlpatterns = [
++    path('history', views.records, name='history'),
++    path('history/query', views.api, name='history-query'),
++    path('history/<int:operation_id>/undo-preview', views.undo_preview_page, name='history-undo-preview'),
++    path('history/<int:operation_id>/undo-preview/query', views.undo_preview_api, name='history-undo-preview-query'),
++]
+diff --git a/history/views.py b/history/views.py
+index d25442a..3e2d971 100644
+--- a/history/views.py
++++ b/history/views.py
+@@ -10,6 +10,12 @@ from library_core.errors import DomainError, invalid
+ from library_core.queries import query
+ 
+ 
++KIND_LABELS = {'BORROW':'借出', 'RENEW':'续借', 'RETURN':'归还', 'MARK_LOST':'登记遗失',
++               'UNDO':'撤销', 'REGISTER_COPY':'图书建档', 'REGISTER_STUDENT':'学生建档',
++               'REPAIR':'修复'}
++CONDITION_LABELS = {'GOOD':'完好', 'DAMAGED':'破损', 'LOST':'遗失'}
++
++
+ def result(request):
+     try:
+         require_authenticated_account(request.user)
+@@ -39,12 +45,74 @@ def records(request):
+         if error.code == 'AUTH_REQUIRED':
+             return redirect_to_login(request.get_full_path())
+         return render(request, 'history/records.html', {'error': error, 'filters': request.GET.dict()}, status=error.status)
+-    kinds = {'BORROW':'借出', 'RENEW':'续借', 'RETURN':'归还', 'MARK_LOST':'登记遗失', 'UNDO':'撤销', 'REGISTER_COPY':'图书建档', 'REGISTER_STUDENT':'学生建档', 'REPAIR':'修复'}
+     for item in listing['items']:
+-        item['kind_label'] = kinds.get(item['kind'], item['kind'])
++        item['kind_label'] = KIND_LABELS.get(item['kind'], item['kind'])
+         item['end_label'] = {'RETURNED':'归还', 'LOST':'遗失'}.get(item['end_method'], '—')
+-        item['condition_label'] = {'GOOD':'完好', 'DAMAGED':'破损'}.get(item['return_condition'], '—')
++        item['condition_label'] = CONDITION_LABELS.get(item['return_condition'], '—')
+     filters = request.GET.dict()
+     return render(request, 'history/records.html', {'listing': listing, 'filters': filters,
+         'next_url': '?' + urlencode(dict(filters, page=listing['page']+1)) if listing['page']*listing['page_size'] < listing['total'] else None,
+         'previous_url': '?' + urlencode(dict(filters, page=listing['page']-1)) if listing['page'] > 1 else None})
++
++
++def undo_preview_result(request, operation_id):
++    """Read-only preview payload; every failure stays a public DomainError."""
++    try:
++        require_authenticated_account(request.user)
++    except AuthenticationRequired as error:
++        raise DomainError(error.code, error.message, status=401) from None
++    if request.GET:
++        raise invalid('撤销预览不接受额外或重复参数。')
++    return query('undo_preview', {'operation_id': operation_id}, request.user)
++
++
++def resource_label(key, resources):
++    info = resources.get(key) or {}
++    identifier = key.split(':', 1)[1]
++    if key.startswith('COPY:'):
++        if not info:
++            return f'实体册 #{identifier}'
++        condition = CONDITION_LABELS.get(info.get('condition'), info.get('condition'))
++        return f'实体册 {info.get("copy_code")} {info.get("title")}（{condition}）'
++    if not info:
++        return f'学生 #{identifier}'
++    return f'学生 {info.get("class_name")} {info.get("student_no")} {info.get("name")}'
++
++
++def preview_context(snapshot):
++    resources = snapshot['resources']
++    blocking = []
++    for item in snapshot['blocking_operations']:
++        blocking.append(dict(item, kind_label=KIND_LABELS.get(item['kind'], item['kind']),
++            shared_labels=[resource_label(key, resources) for key in item['shared_resources']]))
++    context = {'snapshot': snapshot,
++               'kind_label': KIND_LABELS.get(snapshot['kind'], snapshot['kind']),
++               'blocking': blocking,
++               'copy_label': resource_label(f"COPY:{snapshot['copy_id']}", resources) if snapshot['copy_id'] is not None else '—',
++               'student_label': resource_label(f"STUDENT:{snapshot['student_id']}", resources) if snapshot['student_id'] is not None else '—',
++               'versions': sorted(snapshot['versions'].items())}
++    if snapshot['undo_record']:
++        context['undo_record'] = snapshot['undo_record']
++    return context
++
++
++@never_cache
++@require_GET
++def undo_preview_api(request, operation_id):
++    try:
++        return JsonResponse(undo_preview_result(request, operation_id))
++    except DomainError as error:
++        return JsonResponse(error.as_dict(), status=error.status)
++
++
++@never_cache
++@login_required
++@require_GET
++def undo_preview_page(request, operation_id):
++    try:
++        snapshot = undo_preview_result(request, operation_id)
++    except DomainError as error:
++        if error.code == 'AUTH_REQUIRED':
++            return redirect_to_login(request.get_full_path())
++        return render(request, 'history/undo_preview.html', {'error': error}, status=error.status)
++    return render(request, 'history/undo_preview.html', preview_context(snapshot))
+diff --git a/students/policies.py b/students/policies.py
+index 395643f..ecc38c9 100644
+--- a/students/policies.py
++++ b/students/policies.py
+@@ -5,6 +5,8 @@ from .models import Student
+ 
+ FIELD_LIMITS = {'class_name': 64, 'student_no': 32, 'name': 100}
+ PAGE_SIZE = 20
++# One shared definition of the two-copy limit; undo previews reuse it read-only.
++ACTIVE_LOAN_LIMIT = 2
+ 
+ 
+ def text_field(value, field, *, required=False):
+@@ -65,7 +67,7 @@ def loan_projection_source(student_ids, today):
+ def borrow_eligibility(loans, today):
+     dates = sorted(loan['due_on'] for loan in loans if loan['status'] == 'ACTIVE')
+     overdue = [day.isoformat() for day in dates if day < today]
+-    code = 'OVERDUE_BLOCKED' if overdue else ('LIMIT_REACHED' if len(dates) >= 2 else None)
++    code = 'OVERDUE_BLOCKED' if overdue else ('LIMIT_REACHED' if len(dates) >= ACTIVE_LOAN_LIMIT else None)
+     if overdue:
+         message = '当前逾期阻断借出；逾期到期日：' + '、'.join(overdue) + '。请先处理逾期。'
+     elif code:
+diff --git a/templates/history/records.html b/templates/history/records.html
+index 349adcb..7a15a30 100644
+--- a/templates/history/records.html
++++ b/templates/history/records.html
+@@ -17,7 +17,7 @@
+ <p>当前资料：{{ item.current_copy.copy_code }} {{ item.current_copy.title }}{% if item.current_copy and not item.current_copy.is_effective %}（资料已失效）{% endif %}；{{ item.current_student.class_name }} {{ item.current_student.student_no }} {{ item.current_student.name }}{% if item.current_student and not item.current_student.is_effective %}（资料已失效）{% endif %}</p>
+ <p>借阅编号 {{ item.loan_id|default_if_none:"—" }}；借出 {{ item.borrowed_on|default_if_none:"—" }}；原到期 {{ item.before_due_on|default_if_none:"—" }}；当时到期 {{ item.due_on|default_if_none:"—" }}</p>
+ <p>结束方式 {{ item.end_label }}；归还日 {{ item.returned_on|default_if_none:"—" }}；册况 {{ item.condition_label }}；备注 {{ item.damage_note|default_if_none:"—" }}；曾逾期 {{ item.was_overdue|yesno:"是,否" }}</p>
+-<p>{{ item.account_name }} / {{ item.operator_name }} / {{ item.operator_student_no }} / {{ item.occurred_at }}</p>
++<p>{{ item.account_name }} / {{ item.operator_name }} / {{ item.operator_student_no }} / {{ item.occurred_at }}；<a href="{% url 'history-undo-preview' item.operation_id %}">撤销预览</a></p>
+ {% if item.undo_record %}<p>撤销 #{{ item.undo_record.undo_operation_id }}：{{ item.undo_record.reason }}；{{ item.undo_record.occurred_at }}；{{ item.undo_record.operator_name }} {{ item.undo_record.operator_student_no }}</p>{% endif %}
+ <details><summary>原始审计详情</summary><p>输入：{{ item.input }}</p><p>变更前：{{ item.before_fields }}</p><p>变更后：{{ item.after_fields }}</p></details>
+ </article>{% empty %}<p>{% if listing.total %}本页无记录，共 {{ listing.total }} 条，请返回前页。{% else %}无匹配历史。{% endif %}</p>{% endfor %}
+diff --git a/history/tests/test_undo_preview.py b/history/tests/test_undo_preview.py
+new file mode 100644
+index 0000000..db36517
+--- /dev/null
++++ b/history/tests/test_undo_preview.py
+@@ -0,0 +1,401 @@
++"""Isolated operation/undo fixtures for the read-only undo preview (story 3.2).
++
++The story deliberately does not depend on the 2.4-2.5 write commands, so these
++tests create immutable Operation/OperationResource/UndoRecord rows and the Loan
++rows that describe the state the preview must judge.
++"""
++from datetime import datetime, timedelta, timezone
++
++from django.contrib.sessions.models import Session
++from django.test import TransactionTestCase
++from django.utils import timezone as django_timezone
++
++from catalog.models import BookCopy
++from loans.models import Loan
++from students.models import Student
++from library_core.errors import DomainError
++from library_core.models import Operation, UndoRecord
++from library_core.queries import query
++from library_core.serialization import dumps
++from .test_queries import HistoryFixture
++
++UTC = timezone.utc
++
++
++class UndoFixture(HistoryFixture):
++    databases = {'default', 'read'}
++    occurred = datetime(2026, 12, 1, tzinfo=UTC)
++
++    def loan(self, pk, *, copy=None, student=None, status='ACTIVE'):
++        values = dict(pk=pk, copy=copy or self.copy, student=student or self.student,
++                      borrowed_on='2026-12-01', due_on='2026-12-15', status=status)
++        if status in ('RETURNED', 'LOST'):
++            values.update(ended_at=datetime(2026, 12, 10, tzinfo=UTC),
++                          return_condition='GOOD' if status == 'RETURNED' else None)
++        return Loan.objects.create(**values)
++
++    def borrow_fields(self, loan_id, *, copy=None, student=None):
++        copy, student = copy or self.copy, student or self.student
++        return {f'LOAN:{loan_id}': {'copy_id': copy.pk, 'student_id': student.pk,
++            'borrowed_on': '2026-12-01', 'due_on': '2026-12-15', 'renew_count': 0,
++            'status': 'ACTIVE', 'ended_at': None, 'return_condition': None, 'damage_note': None}}
++
++    def return_fields(self, loan_id, condition='GOOD'):
++        return {f'LOAN:{loan_id}': {'due_on': '2026-12-15', 'status': 'RETURNED',
++            'ended_at': '2026-12-10T04:00:00+00:00', 'return_condition': condition,
++            'damage_note': None if condition == 'GOOD' else '封面破损'}}
++
++    def copy_fields(self, condition):
++        return {f'COPY:{self.copy.pk}': {'copy_code': self.copy.copy_code,
++                                         'title': self.copy.title, 'condition': condition}}
++
++
++class UndoPreviewQueryTests(UndoFixture, TransactionTestCase):
++    def preview(self, operation_id):
++        return query('undo_preview', {'operation_id': operation_id}, self.account)
++
++    def test_ac321_valid_borrow_preview_is_read_only(self):
++        borrow = self.operation('BORROW', after=self.borrow_fields(1))
++        self.loan(1)
++        result = self.preview(borrow.pk)
++        self.assertTrue(result['can_undo'])
++        self.assertIsNone(result['cannot_undo_code'])
++        self.assertEqual(result['blocking_operations'], [])
++        self.assertEqual(result['violations'], [])
++        self.assertEqual(result['versions'], {f'COPY:{self.copy.pk}': 1,
++                                              f'STUDENT:{self.student.pk}': 1, 'LOAN:1': 1})
++        self.assertTrue(result['as_of'].endswith('+00:00'))
++        self.assertEqual((result['operation_id'], result['kind'], result['loan_id']), (borrow.pk, 'BORROW', 1))
++        self.assertEqual(Loan.objects.get(pk=1).status, 'ACTIVE')
++
++    def test_ac322_later_student_dependencies_block_in_descending_order(self):
++        returned = self.operation('RETURN', before={'LOAN:7': {'due_on': '2026-12-15'}},
++                                  after=self.return_fields(7))
++        self.loan(7, status='RETURNED')
++        borrow_115 = self.operation('BORROW', after=self.borrow_fields(8))
++        borrow_120 = self.operation('BORROW', after=self.borrow_fields(9))
++        other_student = Student.objects.create(class_name='二班', student_no='008', name='周')
++        other_copy = BookCopy.objects.create(copy_code='099', title='其他', author='作者')
++        borrow_121 = self.operation('BORROW', after=self.borrow_fields(10, copy=other_copy, student=other_student),
++                                    copy=other_copy, student=other_student)
++        result = self.preview(returned.pk)
++        self.assertFalse(result['can_undo'])
++        self.assertEqual(result['cannot_undo_code'], 'BLOCKED')
++        self.assertEqual([item['operation_id'] for item in result['blocking_operations']],
++                         [borrow_120.pk, borrow_115.pk])
++        self.assertNotIn(borrow_121.pk, [item['operation_id'] for item in result['blocking_operations']])
++        for item in result['blocking_operations']:
++            self.assertEqual(item['kind'], 'BORROW')
++            self.assertIn(f'STUDENT:{self.student.pk}', item['shared_resources'])
++
++    def test_ac323_same_copy_dependencies_follow_operation_ids(self):
++        returned = self.operation('RETURN', before={'LOAN:3': {'due_on': '2026-12-15'}},
++                                  after=self.return_fields(3, 'DAMAGED'))
++        repaired = self.operation('REPAIR', before=self.copy_fields('DAMAGED'),
++                                  after=self.copy_fields('GOOD'))
++        borrowed = self.operation('BORROW', after=self.borrow_fields(4))
++        first = self.preview(returned.pk)
++        self.assertEqual([item['operation_id'] for item in first['blocking_operations']], [borrowed.pk, repaired.pk])
++        for item in first['blocking_operations']:
++            self.assertIn(f'COPY:{self.copy.pk}', item['shared_resources'])
++        second = self.preview(repaired.pk)
++        self.assertEqual([item['operation_id'] for item in second['blocking_operations']], [borrowed.pk])
++
++    def test_ac324_undone_dependency_leaves_no_blocker(self):
++        returned = self.operation('RETURN', before={'LOAN:3': {'due_on': '2026-12-15'}},
++                                  after=self.return_fields(3, 'DAMAGED'))
++        repaired = self.operation('REPAIR', before=self.copy_fields('DAMAGED'),
++                                  after=self.copy_fields('GOOD'))
++        borrowed = self.operation('BORROW', after=self.borrow_fields(4))
++        undo = self.operation('UNDO')
++        UndoRecord.objects.create(target_operation=borrowed, undo_operation=undo, reason='录错',
++            account=self.account, operator=self.operator, operator_name='管理员',
++            operator_student_no='009', occurred_at=self.occurred)
++        self.loan(4, status='VOIDED')
++        repaired_preview = self.preview(repaired.pk)
++        self.assertTrue(repaired_preview['can_undo'])
++        self.assertNotIn(borrowed.pk, [item['operation_id'] for item in repaired_preview['blocking_operations']])
++        self.assertNotIn(undo.pk, [item['operation_id'] for item in repaired_preview['blocking_operations']])
++        already = self.preview(borrowed.pk)
++        self.assertEqual((already['can_undo'], already['cannot_undo_code']), (False, 'ALREADY_UNDONE'))
++        self.assertEqual(already['undo_record'], dict(undo_operation_id=undo.pk, reason='录错',
++            occurred_at='2026-12-01T08:00:00+08:00', operator_name='管理员', operator_student_no='009'))
++        undo_preview = self.preview(undo.pk)
++        self.assertEqual((undo_preview['can_undo'], undo_preview['cannot_undo_code']),
++                         (False, 'UNDO_NOT_REVERSIBLE'))
++        self.assertEqual(self.preview(returned.pk)['cannot_undo_code'], 'BLOCKED')
++
++    def test_ac325_trial_violations_without_blockers(self):
++        returned = self.operation('RETURN', before={'LOAN:5': {'due_on': '2026-12-15'}},
++                                  after=self.return_fields(5))
++        self.loan(5, status='RETURNED')
++        other_student = Student.objects.create(class_name='二班', student_no='008', name='周')
++        before_versions = {f'COPY:{self.copy.pk}': self.copy.version,
++                           f'STUDENT:{self.student.pk}': self.student.version, 'LOAN:5': 1}
++
++        def assert_violation(code):
++            result = self.preview(returned.pk)
++            self.assertEqual(result['blocking_operations'], [])
++            self.assertFalse(result['can_undo'])
++            self.assertEqual(result['cannot_undo_code'], 'VIOLATES_RULES')
++            self.assertIn(code, [item['code'] for item in result['violations']])
++            self.assertEqual(result['versions'], before_versions)
++
++        # Another ACTIVE loan on the same copy makes the restored loan duplicate it.
++        duplicate = self.loan(6, student=other_student)
++        assert_violation('COPY_ALREADY_ON_LOAN')
++        duplicate.status = 'RETURNED'
++        duplicate.ended_at = datetime(2026, 12, 11, tzinfo=UTC)
++        duplicate.return_condition = 'GOOD'
++        duplicate.save()
++
++        # A third ACTIVE loan for the same student breaks the two-copy limit.
++        extra_copies = [BookCopy.objects.create(copy_code=code, title='册', author='作者')
++                        for code in ('098', '097')]
++        extras = [self.loan(pk, copy=copy) for pk, copy in zip((7, 8), extra_copies)]
++        assert_violation('STUDENT_LIMIT_REACHED')
++        for extra in extras:
++            extra.delete()
++
++        # A damaged copy cannot be restored to ACTIVE.
++        self.copy.condition = 'DAMAGED'
++        self.copy.save()
++        assert_violation('COPY_UNAVAILABLE')
++
++    def test_repair_restoration_requires_copy_to_be_free(self):
++        repaired = self.operation('REPAIR', before=self.copy_fields('DAMAGED'),
++                                  after=self.copy_fields('GOOD'))
++        other_student = Student.objects.create(class_name='二班', student_no='008', name='周')
++        self.loan(6, student=other_student)
++        result = self.preview(repaired.pk)
++        self.assertEqual(result['cannot_undo_code'], 'VIOLATES_RULES')
++        self.assertEqual([item['code'] for item in result['violations']], ['COPY_ON_LOAN'])
++
++    def test_blocked_takes_precedence_over_trial_violations(self):
++        returned = self.operation('RETURN', before={'LOAN:7': {'due_on': '2026-12-15'}},
++                                  after=self.return_fields(7))
++        self.loan(7, status='RETURNED')
++        blocker = self.operation('BORROW', after=self.borrow_fields(8))
++        self.loan(8)
++        result = self.preview(returned.pk)
++        self.assertEqual(result['cannot_undo_code'], 'BLOCKED')
++        self.assertEqual([item['operation_id'] for item in result['blocking_operations']], [blocker.pk])
++        self.assertEqual(result['violations'], [])
++
++    def test_inactive_resources_and_missing_loan_are_not_restorable(self):
++        returned = self.operation('RETURN', before={'LOAN:9': {'due_on': '2026-12-15'}},
++                                  after=self.return_fields(9))
++        self.loan(9, status='RETURNED')
++        self.copy.is_effective = False
++        self.copy.save()
++        self.student.is_effective = False
++        self.student.save()
++        result = self.preview(returned.pk)
++        self.assertEqual(result['cannot_undo_code'], 'VIOLATES_RULES')
++        self.assertEqual([item['code'] for item in result['violations']],
++                         ['COPY_INACTIVE', 'STUDENT_INACTIVE'])
++        missing = self.operation('RETURN', before={'LOAN:10': {'due_on': '2026-12-15'}},
++                                 after=self.return_fields(10))
++        self.assertEqual([item['code'] for item in self.preview(missing.pk)['violations']],
++                         ['LOAN_MISSING'])
++
++    def test_resources_and_shared_keys_follow_the_team_contract(self):
++        borrow = self.operation('BORROW', after=self.borrow_fields(1))
++        self.loan(1)
++        later = self.operation('RENEW', before={'LOAN:1': {'due_on': '2026-12-15'}},
++                               after={'LOAN:1': {'due_on': '2026-12-22', 'renew_count': 1}})
++        result = self.preview(borrow.pk)
++        self.assertEqual(result['resources'][f'COPY:{self.copy.pk}'],
++                         dict(copy_code='001', title='星空', condition='GOOD', is_effective=True))
++        self.assertEqual(result['resources'][f'STUDENT:{self.student.pk}'],
++                         dict(class_name='一班', student_no='007', name='林', is_effective=True))
++        self.assertEqual(result['blocking_operations'][0]['shared_resources'],
++                         [f'COPY:{self.copy.pk}', f'STUDENT:{self.student.pk}'])
++        self.assertEqual(result['blocking_operations'][0]['operation_id'], later.pk)
++
++    def test_non_undoable_targets_explain_themselves(self):
++        register = self.operation('REGISTER_COPY', after=self.copy_fields('GOOD'))
++        borrow = self.operation('BORROW', after=self.borrow_fields(1))
++        future = self.operation('BORROW', after=self.borrow_fields(2))
++        self.assertEqual(self.preview(register.pk)['cannot_undo_code'], 'NOT_UNDOABLE_KIND')
++        blocked = self.preview(borrow.pk)
++        self.assertEqual(blocked['cannot_undo_code'], 'BLOCKED')
++        self.assertEqual([item['operation_id'] for item in blocked['blocking_operations']], [future.pk])
++        legacy = Operation.objects.using('default').create(
++            kind='BORROW', account=self.account, operator=self.operator,
++            operator_name='管理员', operator_student_no='009', occurred_at=self.occurred,
++            input=dumps({}), before_fields=dumps({}), after_fields=dumps(self.borrow_fields(3)),
++            schema_version=2)
++        result = self.preview(legacy.pk)
++        self.assertEqual((result['can_undo'], result['cannot_undo_code']), (False, 'UNSUPPORTED_SCHEMA'))
++
++    def test_missing_snapshot_is_not_recoverable(self):
++        bare = self.operation('BORROW')
++        result = self.preview(bare.pk)
++        self.assertEqual((result['can_undo'], result['cannot_undo_code']), (False, 'UNSUPPORTED_SNAPSHOT'))
++
++    def test_parameter_validation_and_leaks(self):
++        with self.assertRaises(DomainError) as caught:
++            query('undo_preview', {}, self.account)
++        self.assertEqual((caught.exception.code, caught.exception.status), ('INVALID_INPUT', 400))
++        for filters in ({'operation_id': 0}, {'operation_id': -1}, {'operation_id': True},
++                        {'operation_id': '1'}, {'operation_id': 1, 'extra': 2}):
++            with self.assertRaises(DomainError) as caught:
++                query('undo_preview', filters, self.account)
++            self.assertEqual(caught.exception.code, 'INVALID_INPUT')
++        self.operation('BORROW', after=self.borrow_fields(1))
++        with self.assertRaises(DomainError) as caught:
++            query('undo_preview', {'operation_id': 999999}, self.account)
++        self.assertEqual((caught.exception.code, caught.exception.status), ('NOT_FOUND', 404))
++        self.assertNotIn(self.copy.copy_code, caught.exception.message)
++
++    def test_preview_never_writes(self):
++        from django.db import connections
++        from library_core.models import RequestReceipt
++        borrow = self.operation('BORROW', after=self.borrow_fields(1))
++        self.loan(1)
++        before = dict(operations=Operation.objects.using('default').count(),
++                      undo_records=UndoRecord.objects.using('default').count(),
++                      receipts=RequestReceipt.objects.using('default').count())
++
++        def reject_write(execute, sql, params, many, context):
++            if sql.lstrip().split()[0].upper() in {'INSERT', 'UPDATE', 'DELETE', 'REPLACE'}:
++                raise AssertionError(sql)
++            return execute(sql, params, many, context)
++
++        with connections['default'].execute_wrapper(reject_write), connections['read'].execute_wrapper(reject_write):
++            self.preview(borrow.pk)
++        self.assertEqual(Loan.objects.get(pk=1).status, 'ACTIVE')
++        self.assertEqual(Operation.objects.using('default').count(), before['operations'])
++        self.assertEqual(UndoRecord.objects.using('default').count(), before['undo_records'])
++        self.assertEqual(RequestReceipt.objects.using('default').count(), before['receipts'])
++        self.assertEqual((BookCopy.objects.get(pk=self.copy.pk).version,
++                          Student.objects.get(pk=self.student.pk).version), (1, 1))
++
++
++class UndoPreviewViewTests(UndoFixture, TransactionTestCase):
++    def setUp(self):
++        super().setUp()
++        self.borrow = self.operation('BORROW', after=self.borrow_fields(1))
++        self.loan(1)
++
++    def test_authentication_required_for_page_and_api(self):
++        page = self.client.get(f'/history/{self.borrow.pk}/undo-preview')
++        self.assertEqual(page.status_code, 302)
++        self.assertIn('/login', page['Location'])
++        response = self.client.get(f'/history/{self.borrow.pk}/undo-preview/query')
++        self.assertEqual(response.status_code, 401)
++        self.assertEqual(response.json()['code'], 'AUTH_REQUIRED')
++        self.assertNotIn('COPY:', response.content.decode())
++
++    def test_logged_out_and_expired_session_do_not_leak(self):
++        self.client.force_login(self.account)
++        self.client.logout()
++        self.assertEqual(self.client.get(f'/history/{self.borrow.pk}/undo-preview').status_code, 302)
++        self.assertEqual(self.client.get(f'/history/{self.borrow.pk}/undo-preview/query').status_code, 401)
++        self.client.force_login(self.account)
++        Session.objects.update(expire_date=django_timezone.now() - timedelta(seconds=1))
++        page = self.client.get(f'/history/{self.borrow.pk}/undo-preview')
++        self.assertEqual(page.status_code, 302)
++        api = self.client.get(f'/history/{self.borrow.pk}/undo-preview/query')
++        self.assertEqual(api.status_code, 401)
++        self.assertNotIn(self.copy.copy_code, api.content.decode())
++
++    def test_page_and_api_render_without_submit_controls(self):
++        self.client.force_login(self.account)
++        page = self.client.get(f'/history/{self.borrow.pk}/undo-preview')
++        self.assertEqual(page.status_code, 200)
++        content = page.content.decode()
++        self.assertIn('可以撤销', content)
++        self.assertIn(f'COPY:{self.copy.pk}', content)
++        self.assertIn('实体册 001 星空（完好）', content)
++        self.assertIn('学生 一班 007 林', content)
++        self.assertIn('借阅 #1', content)
++        self.assertNotIn('<form', content)
++        self.assertNotIn('<button', content)
++        self.assertNotIn('csrfmiddlewaretoken', content)
++        api = self.client.get(f'/history/{self.borrow.pk}/undo-preview/query')
++        self.assertEqual(api.status_code, 200)
++        self.assertEqual(api.json()['can_undo'], True)
++        self.assertEqual(api.json()['versions'], {f'COPY:{self.copy.pk}': 1,
++                                                  f'STUDENT:{self.student.pk}': 1, 'LOAN:1': 1})
++        self.assertEqual(api.json()['resources'][f'COPY:{self.copy.pk}'],
++                         dict(copy_code='001', title='星空', condition='GOOD', is_effective=True))
++
++    def test_already_undone_page_shows_undo_record(self):
++        undo = self.operation('UNDO')
++        UndoRecord.objects.create(target_operation=self.borrow, undo_operation=undo, reason='录错',
++            account=self.account, operator=self.operator, operator_name='管理员',
++            operator_student_no='009', occurred_at=self.occurred)
++        self.client.force_login(self.account)
++        page = self.client.get(f'/history/{self.borrow.pk}/undo-preview')
++        content = page.content.decode()
++        self.assertEqual(page.status_code, 200)
++        self.assertIn('ALREADY_UNDONE', content)
++        self.assertIn(f'被 #{undo.pk} 撤销', content)
++        self.assertIn('录错', content)
++        self.assertIn('未执行恢复试算', content)
++        self.assertNotIn('恢复后仍满足', content)
++
++    def test_blocked_page_lists_descending_dependencies(self):
++        self.operation('RENEW', before={'LOAN:1': {'due_on': '2026-12-15'}},
++                       after={'LOAN:1': {'due_on': '2026-12-22', 'renew_count': 1}})
++        second = self.operation('RETURN', before={'LOAN:1': {'due_on': '2026-12-22'}},
++                                after=self.return_fields(1))
++        self.client.force_login(self.account)
++        page = self.client.get(f'/history/{self.borrow.pk}/undo-preview')
++        content = page.content.decode()
++        self.assertEqual(page.status_code, 200)
++        self.assertIn('BLOCKED', content)
++        self.assertLess(content.index(f'#{second.pk}'), content.index(f'#{(second.pk - 1)}'))
++        self.assertIn('共享资源', content)
++        self.assertIn(f'/history/{second.pk}/undo-preview', content)
++        self.assertNotIn('恢复后仍满足', content)
++        self.assertNotIn('<form', content)
++
++    def test_unknown_and_invalid_operation_ids(self):
++        self.client.force_login(self.account)
++        for url in ('/history/999999/undo-preview', '/history/999999/undo-preview/query'):
++            response = self.client.get(url)
++            self.assertEqual(response.status_code, 404)
++            self.assertNotIn(self.copy.copy_code, response.content.decode())
++            self.assertNotIn('COPY:', response.content.decode())
++        for url in ('/history/0/undo-preview', '/history/0/undo-preview/query'):
++            self.assertEqual(self.client.get(url).status_code, 400)
++
++    def test_extra_or_duplicate_parameters_rejected(self):
++        self.client.force_login(self.account)
++        for url in (f'/history/{self.borrow.pk}/undo-preview?x=1',
++                    f'/history/{self.borrow.pk}/undo-preview?x=1&x=2',
++                    f'/history/{self.borrow.pk}/undo-preview/query?x=1',
++                    f'/history/{self.borrow.pk}/undo-preview/query?x=1&x=2'):
++            self.assertEqual(self.client.get(url).status_code, 400)
++
++    def test_non_get_methods_rejected(self):
++        self.client.force_login(self.account)
++        self.assertEqual(self.client.post(f'/history/{self.borrow.pk}/undo-preview').status_code, 405)
++        self.assertEqual(self.client.post(f'/history/{self.borrow.pk}/undo-preview/query').status_code, 405)
++
++    def test_violation_page_explains_rules_without_submit_controls(self):
++        current = Loan.objects.get(pk=1)
++        current.status, current.ended_at, current.return_condition = 'RETURNED', datetime(2026, 12, 11, tzinfo=UTC), 'GOOD'
++        current.save()
++        returned = self.operation('RETURN', before={'LOAN:5': {'due_on': '2026-12-15'}},
++                                  after=self.return_fields(5))
++        self.loan(5, status='RETURNED')
++        other_student = Student.objects.create(class_name='二班', student_no='008', name='周')
++        self.loan(6, student=other_student)
++        self.client.force_login(self.account)
++        page = self.client.get(f'/history/{returned.pk}/undo-preview')
++        content = page.content.decode()
++        self.assertEqual(page.status_code, 200)
++        self.assertIn('VIOLATES_RULES', content)
++        self.assertIn('COPY_ALREADY_ON_LOAN', content)
++        self.assertIn('无共享同一资源且未被撤销的后续操作', content)
++        self.assertNotIn('<form', content)
++        self.assertNotIn('<button', content)
++
++    def test_history_entries_link_to_preview(self):
++        self.client.force_login(self.account)
++        page = self.client.get('/history')
++        self.assertContains(page, f'/history/{self.borrow.pk}/undo-preview')
+diff --git a/history/undo.py b/history/undo.py
+new file mode 100644
+index 0000000..c7f6d37
+--- /dev/null
++++ b/history/undo.py
+@@ -0,0 +1,243 @@
++"""Read-only undo preview: later dependencies plus restored-state invariants.
++
++Nothing here writes, bumps a version, issues a receipt or creates an undo
++record. Every historical fact is read from immutable operation snapshots and
++resource relations; current rows are only used to test whether the restored
++state would still satisfy the three invariants. A preview never authorises a
++later submission.
++"""
++from django.db.models import Q
++
++from accounts.clock import beijing_time
++from catalog.models import BookCopy
++from loans.models import Loan
++from students.models import Student
++from students.policies import ACTIVE_LOAN_LIMIT
++from library_core.errors import DomainError, invalid
++from library_core.models import Operation, OperationResource, UndoRecord
++from library_core.serialization import MAX_ID, loads_object
++
++UNDOABLE_KINDS = ('BORROW', 'RENEW', 'RETURN', 'MARK_LOST', 'REPAIR')
++SNAPSHOT_VERSION = 1
++LOAN_KINDS = ('BORROW', 'RENEW', 'RETURN', 'MARK_LOST')
++COPY_KINDS = ('BORROW', 'RETURN', 'MARK_LOST', 'REPAIR')
++STUDENT_KINDS = ('BORROW', 'RETURN', 'MARK_LOST')
++
++REASONS = {
++    'UNDO_NOT_REVERSIBLE': '撤销操作本身不可撤销。',
++    'NOT_UNDOABLE_KIND': '该操作类型不在逐笔撤销范围内。',
++    'ALREADY_UNDONE': '该操作已被撤销，不能重复撤销。',
++    'UNSUPPORTED_SCHEMA': '无法识别的快照版本，拒绝恢复。',
++    'UNSUPPORTED_SNAPSHOT': '操作快照缺少可恢复的借阅或实体册信息。',
++    'BLOCKED': '存在共享同一资源且未被撤销的后续操作，请先逐笔撤销它们。',
++    'VIOLATES_RULES': f'恢复后不符合同册唯一在借、学生{ACTIVE_LOAN_LIMIT}册上限或实体册册况限制。',
++    'CAN_UNDO': f'未发现后续依赖；恢复后仍满足同册唯一在借、{ACTIVE_LOAN_LIMIT}册上限与册况限制。',
++}
++
++
++def undo_preview(filters, account, instant, today):
++    if set(filters) != {'operation_id'}:
++        raise invalid('撤销预览仅接受 operation_id。')
++    operation_id = filters['operation_id']
++    if type(operation_id) is not int or not 0 < operation_id <= MAX_ID:
++        raise invalid('操作编号必须为正整数。', field='operation_id')
++    target = Operation.objects.using('read').filter(pk=operation_id).first()
++    if target is None:
++        raise DomainError('NOT_FOUND', '未找到该操作。', status=404)
++    relations = list(OperationResource.objects.using('read').filter(operation_id=target.pk))
++    copy_id = next((r.resource_id for r in relations if r.resource_type == 'COPY'), None)
++    student_id = next((r.resource_id for r in relations if r.resource_type == 'STUDENT'), None)
++    undo_record = UndoRecord.objects.using('read').filter(target_operation_id=target.pk).first()
++    snapshots = _snapshots(target)
++    loan_id = _loan_id(target, snapshots)
++    code, blocking, violations = _judge(target, relations, undo_record, snapshots)
++    message = REASONS[code] if code is not None else REASONS['CAN_UNDO']
++    return {
++        'as_of': instant.isoformat(), 'today': today.isoformat(),
++        'operation_id': target.pk, 'kind': target.kind,
++        'occurred_at': beijing_time(target.occurred_at).isoformat(),
++        'schema_version': target.schema_version,
++        'copy_id': copy_id, 'student_id': student_id, 'loan_id': loan_id,
++        'can_undo': code is None, 'cannot_undo_code': code, 'cannot_undo_message': message,
++        'blocking_operations': blocking, 'violations': violations,
++        'undo_record': _undo_record(undo_record),
++        'versions': _versions(copy_id, student_id, loan_id),
++        'resources': _resources(copy_id, student_id, blocking),
++    }
++
++
++def _snapshots(target):
++    try:
++        return loads_object(target.before_fields), loads_object(target.after_fields)
++    except DomainError:
++        return None, None
++
++
++def _loan_id(target, snapshots):
++    before, after = snapshots
++    for snapshot in (after, before):
++        if not snapshot:
++            continue
++        for key in snapshot:
++            if key.startswith('LOAN:') and key[5:].isdigit() and int(key[5:]) > 0:
++                return int(key[5:])
++    return None
++
++
++def _undo_record(record):
++    if record is None:
++        return None
++    return dict(undo_operation_id=record.undo_operation_id, reason=record.reason,
++                occurred_at=beijing_time(record.occurred_at).isoformat(),
++                operator_name=record.operator_name,
++                operator_student_no=record.operator_student_no)
++
++
++def _judge(target, relations, undo_record, snapshots):
++    """Return (cannot_undo_code, blocking items, violations)."""
++    before, after = snapshots
++    if target.kind == 'UNDO':
++        return 'UNDO_NOT_REVERSIBLE', [], []
++    if target.kind not in UNDOABLE_KINDS:
++        return 'NOT_UNDOABLE_KIND', [], []
++    if undo_record is not None:
++        return 'ALREADY_UNDONE', [], []
++    if target.schema_version != SNAPSHOT_VERSION:
++        return 'UNSUPPORTED_SCHEMA', [], []
++    if before is None or after is None:
++        return 'UNSUPPORTED_SNAPSHOT', [], []
++    copy_id = next((r.resource_id for r in relations if r.resource_type == 'COPY'), None)
++    student_id = next((r.resource_id for r in relations if r.resource_type == 'STUDENT'), None)
++    loan_id = _loan_id(target, snapshots)
++    if ((target.kind in LOAN_KINDS and loan_id is None)
++            or (target.kind in COPY_KINDS and copy_id is None)
++            or (target.kind in STUDENT_KINDS and student_id is None)):
++        return 'UNSUPPORTED_SNAPSHOT', [], []
++    blocking = _blocking(target, relations)
++    if blocking:
++        return 'BLOCKED', blocking, []
++    violations = _violations(target.kind, copy_id, student_id, loan_id)
++    if violations:
++        return 'VIOLATES_RULES', [], violations
++    return None, [], []
++
++
++def _blocking(target, relations):
++    """Later effective operations sharing a COPY or STUDENT resource, by id desc."""
++    condition = None
++    for relation in relations:
++        clause = Q(resource_type=relation.resource_type, resource_id=relation.resource_id)
++        condition = clause if condition is None else condition | clause
++    if condition is None:
++        return []
++    shared_keys = {(r.resource_type, r.resource_id) for r in relations}
++    candidate_ids = set(OperationResource.objects.using('read').filter(condition).filter(
++        operation_id__gt=target.pk).values_list('operation_id', flat=True))
++    if not candidate_ids:
++        return []
++    undone_ids = set(UndoRecord.objects.using('read').filter(
++        target_operation_id__in=candidate_ids).values_list('target_operation_id', flat=True))
++    operations = list(Operation.objects.using('read').filter(
++        pk__in=candidate_ids).exclude(kind='UNDO').order_by('-id'))
++    wanted = [op.pk for op in operations if op.pk not in undone_ids]
++    per_operation = {}
++    if wanted:
++        for row in OperationResource.objects.using('read').filter(operation_id__in=wanted):
++            per_operation.setdefault(row.operation_id, []).append(
++                dict(resource_type=row.resource_type, resource_id=row.resource_id))
++    items = []
++    for op in operations:
++        if op.pk in undone_ids:
++            continue
++        shared = [resource for resource in per_operation.get(op.pk, [])
++                  if (resource['resource_type'], resource['resource_id']) in shared_keys]
++        items.append(dict(operation_id=op.pk, kind=op.kind,
++                          occurred_at=beijing_time(op.occurred_at).isoformat(),
++                          shared_resources=sorted(f"{resource['resource_type']}:{resource['resource_id']}"
++                                                  for resource in shared)))
++    return items
++
++
++def _violations(kind, copy_id, student_id, loan_id):
++    """Trial the restored state against snapshots and current read rows."""
++    if kind in ('RETURN', 'MARK_LOST'):
++        return _active_restoration(copy_id, student_id, loan_id)
++    if kind == 'REPAIR':
++        copy = BookCopy.objects.using('read').filter(pk=copy_id).values('is_effective').first()
++        if copy is None or not copy['is_effective']:
++            return [dict(code='COPY_INACTIVE', message='实体册已失效，不能恢复为破损。')]
++        if Loan.objects.using('read').filter(copy_id=copy_id, status='ACTIVE').exists():
++            return [dict(code='COPY_ON_LOAN',
++                         message='该实体册仍有在借借阅，不能恢复为破损。')]
++    return []
++
++
++def _active_restoration(copy_id, student_id, loan_id):
++    violations = []
++    if not Loan.objects.using('read').filter(pk=loan_id).exists():
++        return [dict(code='LOAN_MISSING', message='借阅记录不存在，无法恢复在借。')]
++    copy = BookCopy.objects.using('read').filter(pk=copy_id).values('condition', 'is_effective').first()
++    if copy is None or not copy['is_effective']:
++        violations.append(dict(code='COPY_INACTIVE',
++                               message='实体册不存在或已失效，不能恢复在借。'))
++    elif copy['condition'] != 'GOOD':
++        violations.append(dict(code='COPY_UNAVAILABLE',
++                               message='实体册当前不是完好状态，不能恢复在借。'))
++    student = Student.objects.using('read').filter(pk=student_id).values('is_effective').first()
++    if student is None or not student['is_effective']:
++        violations.append(dict(code='STUDENT_INACTIVE',
++                               message='学生资料已失效，不能恢复在借。'))
++    if Loan.objects.using('read').filter(copy_id=copy_id, status='ACTIVE').exclude(pk=loan_id).exists():
++        violations.append(dict(code='COPY_ALREADY_ON_LOAN',
++                               message='同一实体册已有其他在借借阅，恢复会导致重复在借。'))
++    others = Loan.objects.using('read').filter(
++        student_id=student_id, status='ACTIVE').exclude(pk=loan_id).count()
++    if others + 1 > ACTIVE_LOAN_LIMIT:
++        violations.append(dict(code='STUDENT_LIMIT_REACHED',
++                               message=f'该学生恢复后将超过{ACTIVE_LOAN_LIMIT}册在借上限。'))
++    return violations
++
++
++def _versions(copy_id, student_id, loan_id):
++    versions = {}
++    if copy_id is not None:
++        row = BookCopy.objects.using('read').filter(pk=copy_id).values('version').first()
++        if row:
++            versions[f'COPY:{copy_id}'] = row['version']
++    if student_id is not None:
++        row = Student.objects.using('read').filter(pk=student_id).values('version').first()
++        if row:
++            versions[f'STUDENT:{student_id}'] = row['version']
++    if loan_id is not None:
++        row = Loan.objects.using('read').filter(pk=loan_id).values('version').first()
++        if row:
++            versions[f'LOAN:{loan_id}'] = row['version']
++    return versions
++
++
++def _resources(copy_id, student_id, blocking):
++    keys = set()
++    if copy_id is not None:
++        keys.add(('COPY', copy_id))
++    if student_id is not None:
++        keys.add(('STUDENT', student_id))
++    for item in blocking:
++        for key in item['shared_resources']:
++            kind, _, identifier = key.partition(':')
++            keys.add((kind, int(identifier)))
++    resources = {}
++    copy_ids = [pk for kind, pk in keys if kind == 'COPY']
++    student_ids = [pk for kind, pk in keys if kind == 'STUDENT']
++    if copy_ids:
++        for row in BookCopy.objects.using('read').filter(pk__in=copy_ids).values(
++                'pk', 'copy_code', 'title', 'condition', 'is_effective'):
++            resources[f"COPY:{row['pk']}"] = dict(
++                copy_code=row['copy_code'], title=row['title'],
++                condition=row['condition'], is_effective=row['is_effective'])
++    if student_ids:
++        for row in Student.objects.using('read').filter(pk__in=student_ids).values(
++                'pk', 'class_name', 'student_no', 'name', 'is_effective'):
++            resources[f"STUDENT:{row['pk']}"] = dict(
++                class_name=row['class_name'], student_no=row['student_no'],
++                name=row['name'], is_effective=row['is_effective'])
++    return resources
+diff --git a/templates/history/undo_preview.html b/templates/history/undo_preview.html
+new file mode 100644
+index 0000000..741921b
+--- /dev/null
++++ b/templates/history/undo_preview.html
+@@ -0,0 +1,25 @@
++{% extends "base.html" %}
++{% block title %}撤销预览{% endblock %}
++{% block content %}
++<h1>撤销预览</h1>
++<p><a href="{% url 'history' %}">返回借阅历史</a></p>
++{% if error %}<p role="alert">{{ error.message }}</p>
++{% else %}
++<h2>操作 #{{ snapshot.operation_id }} {{ kind_label }}</h2>
++<p>经办时刻 {{ snapshot.occurred_at }}（北京时间）；业务日期 {{ snapshot.today }}；快照版本 {{ snapshot.schema_version }}；查询时刻 {{ snapshot.as_of }}（UTC）</p>
++<p>当前资料：{{ copy_label }}；{{ student_label }}；借阅 #{{ snapshot.loan_id|default_if_none:"—" }}</p>
++<p>当前版本：{% for key, version in versions %}{{ key }}={{ version }}{% if not forloop.last %}；{% endif %}{% empty %}—{% endfor %}</p>
++<p>结论：{% if snapshot.can_undo %}可以撤销{% else %}不可撤销（{{ snapshot.cannot_undo_code }}）{% endif %}。{{ snapshot.cannot_undo_message }}</p>
++{% if undo_record %}<p>已于 {{ undo_record.occurred_at }} 被 #{{ undo_record.undo_operation_id }} 撤销：{{ undo_record.reason }}；{{ undo_record.operator_name }} {{ undo_record.operator_student_no }}</p>{% endif %}
++<h3>后续有效依赖（{{ blocking|length }}）</h3>
++{% for item in blocking %}<article>
++<h4><a href="{% url 'history-undo-preview' item.operation_id %}">#{{ item.operation_id }}</a> {{ item.kind_label }} {{ item.occurred_at }}</h4>
++<p>共享资源：{% for label in item.shared_labels %}{{ label }}{% if not forloop.last %}；{% endif %}{% endfor %}</p>
++</article>{% empty %}<p>无共享同一资源且未被撤销的后续操作。</p>{% endfor %}
++<h3>试算违规（{{ snapshot.violations|length }}）</h3>
++{% if snapshot.violations %}{% for violation in snapshot.violations %}<p>{{ violation.code }}：{{ violation.message }}</p>{% endfor %}
++{% elif snapshot.can_undo %}<p>恢复后仍满足同册唯一在借、学生两册上限与册况限制。</p>
++{% else %}<p>未执行恢复试算：请先解除上方阻断，或该操作本身不可撤销。</p>{% endif %}
++<p>预览仅为只读判断，不作为提交授权；本页不提供提交表单。</p>
++{% endif %}
++{% endblock %}

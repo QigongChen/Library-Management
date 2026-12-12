@@ -27,8 +27,8 @@ development_status:
   epic-2-retrospective: optional
 
   epic-3: in-progress
-  3-1-查询图书与学生的借阅历史: review
-  3-2-查看撤销依赖和阻断原因: backlog
+  3-1-查询图书与学生的借阅历史: done
+  3-2-查看撤销依赖和阻断原因: review
   3-3-逐笔撤销借阅和册况操作: backlog
   3-4-撤销错误建档并重新登记同一对象: backlog
   epic-3-retrospective: optional
@@ -53,3 +53,5 @@ story_location: _bmad-output/implementation-artifacts
 # 2026-12-12：用户确认Story2.3人工验收完毕，规格和冲刺转done；E2完成3/5，保持in-progress，2.4/2.5仍backlog。本轮仅同步记录。
 
 # 2026-12-12：Story3.1 接续完成第二轮三路评审与修复（筛选复用既有字段边界、超出末页提示、补4项测试），197项测试通过；规格in-review、冲刺review等待人工验收，2.4/2.5仍backlog，未实现撤销命令、未对业务库迁移、未推送。
+# 2026-12-12：用户确认Story3.1人工验收通过，3.1转done，E3完成1/4。
+# 2026-12-12：Story3.2实现完成（只读撤销预览：阻断依赖、试算恢复与三类不变量），三路评审23条发现逐项处置（5条medium已patch）；history 38项、全量220项测试通过；规格done、冲刺review等待人工验收。未实现3.3撤销提交与3.4建档撤销，未新增迁移，未推送。

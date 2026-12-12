@@ -5,6 +5,8 @@ from .models import Student
 
 FIELD_LIMITS = {'class_name': 64, 'student_no': 32, 'name': 100}
 PAGE_SIZE = 20
+# One shared definition of the two-copy limit; undo previews reuse it read-only.
+ACTIVE_LOAN_LIMIT = 2
 
 
 def text_field(value, field, *, required=False):
@@ -65,7 +67,7 @@ def loan_projection_source(student_ids, today):
 def borrow_eligibility(loans, today):
     dates = sorted(loan['due_on'] for loan in loans if loan['status'] == 'ACTIVE')
     overdue = [day.isoformat() for day in dates if day < today]
-    code = 'OVERDUE_BLOCKED' if overdue else ('LIMIT_REACHED' if len(dates) >= 2 else None)
+    code = 'OVERDUE_BLOCKED' if overdue else ('LIMIT_REACHED' if len(dates) >= ACTIVE_LOAN_LIMIT else None)
     if overdue:
         message = '当前逾期阻断借出；逾期到期日：' + '、'.join(overdue) + '。请先处理逾期。'
     elif code:

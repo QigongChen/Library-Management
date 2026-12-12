@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}撤销预览{% endblock %}
+{% block content %}
+<h1>撤销预览</h1>
+<p><a href="{% url 'history' %}">返回借阅历史</a></p>
+{% if error %}<p role="alert">{{ error.message }}</p>
+{% else %}
+<h2>操作 #{{ snapshot.operation_id }} {{ kind_label }}</h2>
+<p>经办时刻 {{ snapshot.occurred_at }}（北京时间）；业务日期 {{ snapshot.today }}；快照版本 {{ snapshot.schema_version }}；查询时刻 {{ snapshot.as_of }}（UTC）</p>
+<p>当前资料：{{ copy_label }}；{{ student_label }}；借阅 #{{ snapshot.loan_id|default_if_none:"—" }}</p>
+<p>当前版本：{% for key, version in versions %}{{ key }}={{ version }}{% if not forloop.last %}；{% endif %}{% empty %}—{% endfor %}</p>
+<p>结论：{% if snapshot.can_undo %}可以撤销{% else %}不可撤销（{{ snapshot.cannot_undo_code }}）{% endif %}。{{ snapshot.cannot_undo_message }}</p>
+{% if undo_record %}<p>已于 {{ undo_record.occurred_at }} 被 #{{ undo_record.undo_operation_id }} 撤销：{{ undo_record.reason }}；{{ undo_record.operator_name }} {{ undo_record.operator_student_no }}</p>{% endif %}
+<h3>后续有效依赖（{{ blocking|length }}）</h3>
+{% for item in blocking %}<article>
+<h4><a href="{% url 'history-undo-preview' item.operation_id %}">#{{ item.operation_id }}</a> {{ item.kind_label }} {{ item.occurred_at }}</h4>
+<p>共享资源：{% for label in item.shared_labels %}{{ label }}{% if not forloop.last %}；{% endif %}{% endfor %}</p>
+</article>{% empty %}<p>无共享同一资源且未被撤销的后续操作。</p>{% endfor %}
+<h3>试算违规（{{ snapshot.violations|length }}）</h3>
+{% if snapshot.violations %}{% for violation in snapshot.violations %}<p>{{ violation.code }}：{{ violation.message }}</p>{% endfor %}
+{% elif snapshot.can_undo %}<p>恢复后仍满足同册唯一在借、学生两册上限与册况限制。</p>
+{% else %}<p>未执行恢复试算：请先解除上方阻断，或该操作本身不可撤销。</p>{% endif %}
+<p>预览仅为只读判断，不作为提交授权；本页不提供提交表单。</p>
+{% endif %}
+{% endblock %}
