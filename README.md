@@ -11,7 +11,7 @@
 - E1～E4 共 15 张故事均已完成。代码基线 07a021d 的目标环境全量 337 项测试通过，227.773 秒，详见[实测输出](_bmad-output/implementation-artifacts/decision-evidence/target-full-tests.txt)。
 - 用户转述老师已免除实验 B，并新增 Word 说明要求，来源见[课程通知](_bmad-output/implementation-artifacts/decision-evidence/course-requirement-update.md)。
 - 十分钟演示录屏尚未归档，实验 A 原始缺失数据继续按复盘披露。
-- [实验 A 统一补充复核](_bmad-output/implementation-artifacts/experiment-A-evidence/supplementary-review-2026-12-12.md)已完成，16 项统一检查 X 通过 16 项、Y 通过 9 项。原 Y 完整会话仍待来源提供，补测不替代历史首轮评审。
+- [实验 A 统一补充复核](_bmad-output/implementation-artifacts/experiment-A-evidence/supplementary-review-2026-12-12.md)已完成，16 项统一检查 X 通过 16 项、Y 通过 9 项。原Y可见文本对话现已[找回并归档](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-visible-conversation.md)：截至验收6次用户输入，交付后咨询1次单列；7条原始模型上下文均为gpt-6.1-sol/high。补测不替代历史首轮独立评审。
 
 ## 成员分工与贡献记录
 
