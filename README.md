@@ -16,15 +16,15 @@
 
 ## 成员分工与贡献记录
 
-以下姓名和队友分工由王嘉铭在当前会话提供，并与 Git 提交主题及已有交付记录对照。规划与代码实现分开列示，重叠故事注明各自承担的部分。[声明来源](_bmad-output/implementation-artifacts/decision-evidence/team-declaration-source.json)
+以下姓名和队友分工由王嘉铭（2601020012）在当前会话提供，并与 Git 提交主题及已有交付记录对照。规划与代码实现分开列示，重叠故事注明各自承担的部分。[声明来源](_bmad-output/implementation-artifacts/decision-evidence/team-declaration-source.json)
 
-| 成员 | Git 作者标识 | 实际承担内容 | AI 工具与模型 |
+| 姓名及学号 | Git 作者标识 | 实际承担内容 | AI 工具与模型 |
 | --- | --- | --- | --- |
-| 蓝志民 | lzm | 完善 E1、E2 的故事规划，覆盖 FR-1～10，共 9 张故事。代码工作包括 Story 2.4 管理员停号后的原号恢复、2.5 遗失登记与结束借阅、4.1 当前逾期名单、4.2 首页四项统计与库存核对。 | Codex，GPT 6.1，由本次用户声明提供。 |
-| 陈啟功 | qigongchen | 完成架构文档、故事划分，实施 E1（Story 1.1～1.4）、Story 2.1～2.3 及 E3（Story 3.1～3.4），负责实验 A，并参与合并和验收记录。 | Codex，GPT 6.1，由本次用户声明提供。 |
-| 王嘉铭 | jw2569451-rgb | 完善 E3、E4 六张故事（3.1～3.4、4.1～4.2）及规划门禁。实施 Story 2.4 归还与破损修复并完成测试、评审处置和收尾。逐项作出 15 项人工复核选择及理由，推动审计数据库保护、统一文本校验与历史重放兼容修正。整理决策日志、原始消息附件、README Word、总复盘和实验 A 统一补充复核材料，并提交交付成果。 | Codex，本会话元数据记录 gpt-6.1-sol、gpt-6.2-sol，原始标识及来源已归档。 |
+| 蓝志民（2601027160） | lzm | 完善 E1、E2 的故事规划，覆盖 FR-1～10，共 9 张故事。代码工作包括 Story 2.4 管理员停号后的原号恢复、2.5 遗失登记与结束借阅、4.1 当前逾期名单、4.2 首页四项统计与库存核对。 | Codex，GPT 6.1，由本次用户声明提供。 |
+| 陈啟功（2601020049） | qigongchen | 完成架构文档、故事划分，实施 E1（Story 1.1～1.4）、Story 2.1～2.3 及 E3（Story 3.1～3.4），负责实验 A，并参与合并和验收记录。 | Codex，GPT 6.1，由本次用户声明提供。 |
+| 王嘉铭（2601020012） | jw2569451-rgb | 完善 E3、E4 六张故事（3.1～3.4、4.1～4.2）及规划门禁。实施 Story 2.4 归还与破损修复并完成测试、评审处置和收尾。逐项作出 15 项人工复核选择及理由，推动审计数据库保护、统一文本校验与历史重放兼容修正。整理决策日志、原始消息附件、README Word、总复盘和实验 A 统一补充复核材料，并提交交付成果。 | Codex，本会话元数据记录 gpt-6.1-sol、gpt-6.2-sol，原始标识及来源已归档。 |
 
-王嘉铭负责 E3/E4 的规划与门禁，陈啟功负责 E3 代码实现，蓝志民负责 E4 代码实现。Story 2.4 由王嘉铭完成归还与破损修复主体，蓝志民完善管理员停号后的原号恢复。实验 A 原实验由陈啟功负责，王嘉铭整理并补做验收交付后的统一复核。
+王嘉铭（2601020012）负责 E3/E4 的规划与门禁，陈啟功（2601020049）负责 E3 代码实现，蓝志民（2601027160）负责 E4 代码实现。Story 2.4 由王嘉铭（2601020012）完成归还与破损修复主体，蓝志民（2601027160）完善管理员停号后的原号恢复。实验 A 原实验由陈啟功（2601020049）负责，王嘉铭（2601020012）整理并补做验收交付后的统一复核。
 
 代码基线 07a021d 共 43 次提交，qigongchen 32 次、lzm 7 次、jw2569451-rgb 4 次，包含合并提交。此后文档提交另计。提交数用于定位过程证据，不等同于人工工作量或贡献占比。
 
@@ -32,7 +32,7 @@
 
 三名成员均使用 Codex，结合 BMAD Method 6.12.4 的技能和工作流组织规划、实现、测试、评审及交付。智能体辅助读取材料、生成草稿和实现、执行检查、整理证据，成员负责范围确认、方案取舍、人工复核和交付核对。
 
-蓝志民和陈啟功的模型按本次用户提供的名称记为 GPT 6.1，其他队友会话尚无逐轮模型元数据。王嘉铭当前聊天的可核验标识为 gpt-6.1-sol、gpt-6.2-sol，详见[模型元数据来源](_bmad-output/implementation-artifacts/decision-evidence/course-notice-and-model-provenance.json)。另已找回实验 Y 的原始会话，7 条逐轮上下文均为 `gpt-6.1-sol / high`，时间和来源见 [Y 来源归档](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-visible-conversation.json)。这些标识不代表精确后端构建版本，也不证明其他会话配置。关键人工判断及消息见[决策日志](decision-log.md)和[证据目录](_bmad-output/implementation-artifacts/decision-evidence/)。
+蓝志民（2601027160）和陈啟功（2601020049）的模型按本次用户提供的名称记为 GPT 6.1，其他队友会话尚无逐轮模型元数据。王嘉铭（2601020012）当前聊天的可核验标识为 gpt-6.1-sol、gpt-6.2-sol，详见[模型元数据来源](_bmad-output/implementation-artifacts/decision-evidence/course-notice-and-model-provenance.json)。另已找回实验 Y 的原始会话，7 条逐轮上下文均为 `gpt-6.1-sol / high`，时间和来源见 [Y 来源归档](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-visible-conversation.json)。这些标识不代表精确后端构建版本，也不证明其他会话配置。关键人工判断及消息见[决策日志](decision-log.md)和[证据目录](_bmad-output/implementation-artifacts/decision-evidence/)。
 
 ## Windows 冷启动
 
