@@ -10,7 +10,7 @@
 - [决策日志](decision-log.md)包含 18 条决策和 15 项逐项人工复核，附[原始会话与验证材料](_bmad-output/implementation-artifacts/decision-evidence/)。
 - E1～E4 共 15 张故事均已完成。代码基线 07a021d 的目标环境全量 337 项测试通过，227.773 秒，详见[实测输出](_bmad-output/implementation-artifacts/decision-evidence/target-full-tests.txt)。
 - 用户转述老师已免除实验 B，并新增 Word 说明要求，来源见[课程通知](_bmad-output/implementation-artifacts/decision-evidence/course-requirement-update.md)。
-- 十分钟演示录屏尚未归档，实验 A 原始缺失数据继续按复盘披露。
+- [演示视频](docs/demo/演示视频.mp4)已归档：实际时长 **8 分 38.4 秒**，1920×1080、20 fps，约 47 MiB。若 GitHub 页面不直接播放，可下载后观看；文件信息及 SHA256 见 [视频清单](docs/demo/manifest.json)。实验 A 原始缺失数据继续按复盘披露。
 - [全新目录冷启动实测](_bmad-output/implementation-artifacts/cold-start-evidence-2026-12-12/README.md)已归档 17 张原始截图：提交 fb43b7d，Python 3.14.11、Django 5.2.20、SQLite 3.50.4，新环境安装、迁移、初始化、登记→借出→归还→历史及重启前后首页数据保留均有证据支持。归还后及重启后首页均为总册 1、可借 1、在借 0、逾期 0。未将单次验证记为三机通过，其他机器及完整兼容性合同仍有未覆盖项。
 - [实验 A 统一补充复核](_bmad-output/implementation-artifacts/experiment-A-evidence/supplementary-review-2026-12-12.md)已完成，16 项统一检查 X 通过 16 项、Y 通过 9 项。原Y可见文本对话现已[找回并归档](_bmad-output/implementation-artifacts/experiment-A-evidence/Y-original-visible-conversation.md)：截至验收6次用户输入，交付后咨询1次单列；7条原始模型上下文均为gpt-6.1-sol/high。补测不替代历史首轮独立评审。
 

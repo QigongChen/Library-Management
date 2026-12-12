@@ -1,0 +1,14 @@
+{
+  "file": "演示视频.mp4",
+  "source_attachment_name": "演示视频.mp4",
+  "size_bytes": 49235117,
+  "sha256": "e5124a5c0ac93b87d64efc0823a01a7e5fd23f73fd81702b034859cec50c0cd0",
+  "duration_seconds": 518.4,
+  "duration_display": "8分38.4秒",
+  "width": 1920,
+  "height": 1080,
+  "source_fps": 20.0,
+  "has_audio_track": true,
+  "metadata_source": "Video Understanding get_metadata，用户指定本地视频",
+  "processing": "原样复制，不裁剪、不转码；本轮核对文件信息，未逐段审查内容"
+}

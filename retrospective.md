@@ -82,4 +82,4 @@ X 最终 101 项测试与原 Y 报告的 81 项测试包含不同功能及重叠
 
 后续用户提交全新目录 `D:\Library-ColdStart` 的 17 张截图（首批 14 张，重启补证 3 张），固定版本 fb43b7d、Python 3.14.11、Django 5.2.20、SQLite 3.50.4。安装、迁移、初始化、登录及登记→借出→归还→历史核对已有证据，独立归档于 [冷启动记录](_bmad-output/implementation-artifacts/cold-start-evidence-2026-12-12/README.md)。后补截图确认归还后 23:17:53 首页为 1、1、0、0，23:20:47 重启后 23:21:59 首页仍保持相同结果；重启后历史字段未逐条补图。单次验证不等于三机验收或真实班级试用，本轮未重跑 337 项自动化测试。
 
-十分钟演示录屏及真实使用现场材料尚未归档。三名成员的实名分工及团队 AI 声明已按王嘉铭提供的资料补齐，见 [成员说明](_bmad-output/implementation-artifacts/decision-evidence/team-contributions.md)。蓝志民、陈啟功声明使用 Codex GPT 6.1，王嘉铭本会话记录 gpt-6.1-sol、gpt-6.2-sol。课程登记信息以真实资料核验；Y原始7条turn_context现已核实均为gpt-6.1-sol/high，来源见会话归档。M1/M2 以已有团队确认记录保留，尚无独立课堂审批附件。本报告未声明课程总验收通过。
+[演示视频](docs/demo/演示视频.mp4)已按用户提供的原文件归档，实际时长 8 分 38.4 秒，1920×1080、20 fps，包含音轨；本轮仅核对文件信息及复制完整性，未逐段审查演示内容。真实使用现场材料仍未归档。三名成员的实名分工及团队 AI 声明已按王嘉铭提供的资料补齐，见 [成员说明](_bmad-output/implementation-artifacts/decision-evidence/team-contributions.md)。蓝志民、陈啟功声明使用 Codex GPT 6.1，王嘉铭本会话记录 gpt-6.1-sol、gpt-6.2-sol。课程登记信息以真实资料核验；Y原始7条turn_context现已核实均为gpt-6.1-sol/high，来源见会话归档。M1/M2 以已有团队确认记录保留，尚无独立课堂审批附件。本报告未声明课程总验收通过。
