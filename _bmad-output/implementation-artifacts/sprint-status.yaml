@@ -31,13 +31,13 @@ development_status:
   3-2-查看撤销依赖和阻断原因: done
   3-3-逐笔撤销借阅和册况操作: done
   3-4-撤销错误建档并重新登记同一对象: done
-  epic-3-retrospective: optional
+  epic-3-retrospective: done
 
   epic-4: in-progress
   4-1-查询当前逾期名单并人工提醒: review
   4-2-核对首页四项统计与库存明细: review
   epic-4-retrospective: optional
-last_updated: 2026-12-12
+last_updated: 12-12-2026 17:55
 project_key: NOKEY
 story_location: _bmad-output/implementation-artifacts
 
@@ -75,3 +75,46 @@ story_location: _bmad-output/implementation-artifacts
 # 2026-12-12：Story 3.4 实现完成（建档纳入逐笔撤销、registration_preview、同一对象重登与页面）；三路评审22条逐项处置（修复11条），catalog/students/history 168项、全量329项测试通过；规格in-review、冲刺review等待人工验收。未新增迁移、未撤销UNDO、未推送。
 
 # 2026-12-12：用户确认Story3.2、Story3.4人工验收通过，3.2/3.4转done；E3四张故事全部done，epic-3转done（回顾仍optional）。E2剩2.5、E4剩4.1/4.2均为review待验收。本轮仅同步记录，不重跑测试。
+action_items:
+  - id: "epic-3-retro-item-1-给-spec-3-2-与-spec-3-3-加已被后续故事取代的注记"
+    epic: 3
+    action: "给 spec-3-2 与 spec-3-3 加已被后续故事取代的注记"
+    owner: "cqg"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
+  - id: "epic-3-retro-item-2-回写-team-contract-的-undo_preview-返回形状"
+    epic: 3
+    action: "回写 TEAM-CONTRACT 的 undo_preview 返回形状"
+    owner: "cqg"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
+  - id: "epic-3-retro-item-3-统一资源版本键与有界-id-校验"
+    epic: 3
+    action: "统一资源版本键与有界 ID 校验"
+    owner: "cqg"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
+  - id: "epic-3-retro-item-4-让撤销预览复用命令侧字段级校验"
+    epic: 3
+    action: "让撤销预览复用命令侧字段级校验"
+    owner: "cqg"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
+  - id: "epic-3-retro-item-5-统一两套-text_field-的控制字符口径"
+    epic: 3
+    action: "统一两套 text_field 的控制字符口径"
+    owner: "cqg"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
+  - id: "epic-3-retro-item-6-在合同记录-history-复用-loans-views-的现状"
+    epic: 3
+    action: "在合同记录 history 复用 loans.views 的现状"
+    owner: "cqg"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
+  - id: "epic-3-retro-item-7-为-e2-或-e4-补一份回顾"
+    epic: 3
+    action: "为 E2 或 E4 补一份回顾"
+    owner: "cqg"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-12.md"
