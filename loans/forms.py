@@ -43,6 +43,10 @@ class RenewForm(BorrowForm):
         return self._id('loan_id')
 
 
+class MarkLostForm(RenewForm):
+    pass
+
+
 class ReturnForm(RenewForm):
     return_condition = forms.ChoiceField(label='归还状况', choices=[
         ('', '请选择归还状况'), ('GOOD', '完好'), ('DAMAGED', '破损')])

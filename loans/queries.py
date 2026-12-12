@@ -4,7 +4,7 @@ from catalog.queries import project_copy
 from students.policies import project_student, loan_projection_source
 from .commands import (identifiers, loan_resource, loan_versions, renewal_eligibility,
                        repair_eligibility, repair_resource, resource_identifier, resources,
-                       return_eligibility, versions_for)
+                       return_eligibility, mark_lost_eligibility, versions_for)
 from .models import Loan
 
 
@@ -54,6 +54,15 @@ def return_form(filters, account, instant, today):
     return dict(result, can_return=code is None, return_block_code=code, return_eligibility_message=message)
 
 
+def mark_lost_form(filters, account, instant, today):
+    loan = loan_resource(resource_identifier(filters), 'read')
+    facts = loan_projection_source([loan.student_id], today)
+    result = project_loan(loan, facts, current_loan_id(loan.copy_id), instant, today)
+    code, message = mark_lost_eligibility(loan)
+    return dict(result, can_mark_lost=code is None, mark_lost_block_code=code,
+                mark_lost_eligibility_message=message)
+
+
 def repair_form(filters, account, instant, today):
     copy = repair_resource(resource_identifier(filters, 'copy_id'), 'read')
     active_id = current_loan_id(copy.pk)
@@ -97,4 +106,5 @@ def loans(filters, account, instant, today):
         item.update({key: item['student'][key] for key in ('student_id','class_name','student_no','name')})
         item.update(ended_at=loan.ended_at.isoformat() if loan.ended_at else None, return_condition=loan.return_condition, damage_note=loan.damage_note, is_overdue=loan.status == 'ACTIVE' and loan.due_on < today, overdue_days=max((today-loan.due_on).days,0) if loan.status == 'ACTIVE' else 0, can_return=return_eligibility(loan)[0] is None)
         items.append(item)
+        item['can_mark_lost'] = mark_lost_eligibility(loan)[0] is None
     return {'as_of': instant.isoformat(), 'today': today.isoformat(), 'items': items, 'total': total, 'page': page, 'page_size': size}

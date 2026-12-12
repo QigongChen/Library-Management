@@ -13,6 +13,11 @@
     {% if item.damage_note %}<p>破损备注 {{ item.damage_note|linebreaksbr }}</p>{% endif %}
   {% endif %}
   {% if item.can_return %}<a href="{% url 'loan-return' item.loan_id %}">查看并确认归还</a>{% endif %}
+  {% if item.status == 'LOST' %}
+    <p>已登记遗失 · 遗失时间 {{ item.ended_at_display }}（北京时间）</p>
+    {% if item.returned_late %}<p>遗失登记前曾逾期</p>{% endif %}
+  {% endif %}
+  {% if item.can_mark_lost %}<a href="{% url 'loan-lost' item.loan_id %}">查看并确认遗失</a>{% endif %}
   <a href="{% url 'loan-renew' item.loan_id %}">查看并确认续借</a>
 </article>
 {% empty %}<p>暂无记录。</p>{% endfor %}

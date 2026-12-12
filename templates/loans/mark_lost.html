@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}确认遗失 · 班级图书角{% endblock %}
+{% block content %}
+<h1>确认遗失</h1>
+<p>{{ snapshot.copy.title }} · 册号 {{ snapshot.copy.copy_code }} · 当前册况 {{ copy_condition }}</p>
+<p>{{ snapshot.student.name }} · {{ snapshot.student.class_name }} · 学号 {{ snapshot.student.student_no }}</p>
+<p>借出日 {{ snapshot.borrowed_on }} · 到期日 {{ snapshot.due_on }}</p>
+<p>{{ snapshot.mark_lost_eligibility_message }}</p>
+<p>截至 {{ display_time }}（北京时间）。资格在提交时重新核验。</p>
+{% if snapshot.can_mark_lost %}<p>本次请求号 <code>{{ form.request_id.value }}</code>。若结果不明确，可<a href="{% url 'request-receipt' form.request_id.value %}">查询本次收据</a>。</p>{% endif %}
+<form method="post" action="{% url 'loan-lost' snapshot.loan_id %}">
+  {% csrf_token %}
+  {{ form.loan_id }}{{ form.request_id }}{{ form.expected_versions }}
+  {% include 'accounts/_operator_field.html' %}
+  <button type="submit"{% if not snapshot.can_mark_lost %} disabled{% endif %}>确认登记遗失并结束借阅</button>
+</form>
+<p><a href="{% url 'loan-records' %}">返回借阅记录</a></p>
+{% endblock %}

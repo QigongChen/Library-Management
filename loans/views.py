@@ -19,7 +19,7 @@ from library_core.commands import execute
 from library_core.errors import DomainError, invalid
 from library_core.queries import query
 from library_core.serialization import dumps, request_uuid
-from .forms import BorrowForm, RenewForm, RepairForm, ReturnForm, html_id
+from .forms import BorrowForm, RenewForm, RepairForm, ReturnForm, MarkLostForm, html_id
 
 
 COPY_LABELS = {'GOOD': '完好', 'DAMAGED': '破损', 'LOST': '遗失', 'ON_LOAN': '已借出'}
@@ -44,7 +44,7 @@ def failure(request, error, form=None):
         attempted_id = None
     name = getattr(request.resolver_match, 'url_name', None)
     action = {'loan-records': '借阅记录查询', 'loan-renew': '续借',
-              'loan-return': '归还', 'copy-repair': '修复'}.get(name, '借出')
+              'loan-return': '归还', 'copy-repair': '修复', 'loan-lost': '遗失登记'}.get(name, '借出')
     back_url = 'copies' if name == 'copy-repair' else 'loans' if action == '借出' else 'loan-records'
     context = {'error': error, 'submitted_fields': fields, 'attempted_id': attempted_id,
                'retry_url': request.get_full_path(), 'action': action, 'back_url': back_url}
@@ -154,7 +154,7 @@ def records(request):
                 filters[field] = html_id(filters[field])
         result = query('loans', filters, request.user)
         for item in result['items']:
-            if item['status'] == 'RETURNED' and item['ended_at']:
+            if item['status'] in ('RETURNED', 'LOST') and item['ended_at']:
                 ended_at = beijing_time(datetime.fromisoformat(item['ended_at']))
                 item['ended_at_display'] = ended_at.strftime('%Y-%m-%d %H:%M:%S')
                 item['returned_late'] = ended_at.date() > date.fromisoformat(item['due_on'])
@@ -179,6 +179,13 @@ def renew(request, loan_id):
 def return_loan(request, loan_id):
     return confirm_operation(request, loan_id, 'RETURN', 'loan_id', ReturnForm,
                              payload_fields=('return_condition', 'damage_note'))
+
+
+@never_cache
+@login_required
+@require_http_methods(['GET', 'POST'])
+def mark_lost(request, loan_id):
+    return confirm_operation(request, loan_id, 'MARK_LOST', 'loan_id', MarkLostForm)
 
 
 @never_cache

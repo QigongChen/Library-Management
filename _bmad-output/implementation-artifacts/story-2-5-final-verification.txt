@@ -1,0 +1,67 @@
+Story 2.5 verification evidence — 2026-12-12
+Runtime: Python 3.14.8 / Django 5.2.20 / SQLite 3.53.1
+
+INITIAL IMPLEMENTATION FULL SUITE (before review test additions)
+Command: .venv\Scripts\python.exe manage.py test --noinput --verbosity 2
+Observed process exit code: 0
+Found 199 test(s).
+Ran 199 tests in 146.795s
+OK
+MARK_LOST_RETURN_RACE {"clock": "2026-12-11T16:01:02+00:00", "commands": ["MARK_LOST", "RETURN"], "inputs": [{"loan_id": 45}, {"loan_id": 45, "return_condition": "GOOD", "damage_note": ""}], "versions": {"LOAN:45": 1, "COPY:192": 1, "STUDENT:61": 1}, "responses": [{"affected_ids": {"copy_ids": [192], "loan_ids": [45], "student_ids": [61]}, "message": "遗失登记成功，借阅已结束。", "operation_id": 59, "request_id": "a7ff401e-c959-4f06-b1a1-8812aaec6c40", "versions": {"COPY:192": 2, "LOAN:45": 2, "STUDENT:61": 2}}, "STALE_VERSION"], "final_state": ["LOST", "LOST"], "final_versions": {"LOAN:45": 2, "COPY:192": 2, "STUDENT:61": 2}}
+
+REVIEW FIXES: TARGETED LOST SUITE ONLY
+Command: .venv\Scripts\python.exe manage.py test loans.tests.test_lost --noinput --verbosity 2
+Observed process exit code: 0
+Found 12 test(s).
+test_new_process_replays_original_receipt_without_second_mutation (loans.tests.test_lost.LostProcessRestartTests.test_new_process_replays_original_receipt_without_second_mutation) ... ok
+test_committed_post_with_response_failure_recovers_original_receipt_and_post (loans.tests.test_lost.LostTests.test_committed_post_with_response_failure_recovers_original_receipt_and_post) ... ok
+test_format_identity_resource_version_and_domain_priority_are_atomic (loans.tests.test_lost.LostTests.test_format_identity_resource_version_and_domain_priority_are_atomic) ... ok
+test_lost_preserves_loan_releases_one_slot_and_records_exact_audit (loans.tests.test_lost.LostTests.test_lost_preserves_loan_releases_one_slot_and_records_exact_audit) ... ok
+test_midnight_due_day_and_next_day_lost_display_boundary (loans.tests.test_lost.LostTests.test_midnight_due_day_and_next_day_lost_display_boundary) ... ok
+test_operator_deactivated_after_precheck_can_be_reselected_with_original_id (loans.tests.test_lost.LostTests.test_operator_deactivated_after_precheck_can_be_reselected_with_original_id) ... ok
+test_other_overdue_loan_still_blocks_real_borrow_and_renew_after_lost (loans.tests.test_lost.LostTests.test_other_overdue_loan_still_blocks_real_borrow_and_renew_after_lost) ... ok
+test_real_csrf_form_operator_recovery_receipt_listing_and_logout (loans.tests.test_lost.LostTests.test_real_csrf_form_operator_recovery_receipt_listing_and_logout) ... ok
+test_receipt_failure_rolls_back_full_state_then_same_id_succeeds (loans.tests.test_lost.LostTests.test_receipt_failure_rolls_back_full_state_then_same_id_succeeds) ... ok
+test_two_file_connections_race_distinct_lost_requests_exactly_one_end (loans.tests.test_lost.LostTests.test_two_file_connections_race_distinct_lost_requests_exactly_one_end) ... ok
+test_two_file_connections_race_lost_and_renew_exactly_one_mutation (loans.tests.test_lost.LostTests.test_two_file_connections_race_lost_and_renew_exactly_one_mutation) ... ok
+test_two_file_connections_race_lost_and_return_exactly_one_end (loans.tests.test_lost.LostTests.test_two_file_connections_race_lost_and_return_exactly_one_end) ... ok
+Ran 12 tests in 4.794s
+OK
+MARK_LOST_MARK_LOST_RACE {"clock": "2026-12-11T16:01:02+00:00", "commands": ["MARK_LOST", "MARK_LOST"], "inputs": [{"loan_id": 13}, {"loan_id": 13}], "versions": {"LOAN:13": 1, "COPY:14": 1, "STUDENT:9": 1}, "request_ids": ["9163a342-3e90-453b-8529-344ba928da7d", "12238279-4b68-43a7-9053-1c63b1f9ab0f"], "responses": ["STALE_VERSION", {"affected_ids": {"copy_ids": [14], "loan_ids": [13], "student_ids": [9]}, "message": "遗失登记成功，借阅已结束。", "operation_id": 10, "request_id": "12238279-4b68-43a7-9053-1c63b1f9ab0f", "versions": {"COPY:14": 2, "LOAN:13": 2, "STUDENT:9": 2}}], "final_state": ["LOST", "LOST"], "final_due_on": "2026-12-11", "final_renew_count": 1, "final_ended_at": "2026-12-11T16:01:02+00:00", "final_versions": {"LOAN:13": 2, "COPY:14": 2, "STUDENT:9": 2}}
+MARK_LOST_RENEW_RACE {"clock": "2026-12-11T16:01:02+00:00", "commands": ["MARK_LOST", "RENEW"], "inputs": [{"loan_id": 14}, {"loan_id": 14}], "versions": {"LOAN:14": 1, "COPY:15": 1, "STUDENT:10": 1}, "request_ids": ["dcdd0f07-d71a-4e20-a79c-91149c93913f", "e922b567-6892-4adf-80ab-585aa3046702"], "responses": ["STALE_VERSION", {"affected_ids": {"copy_ids": [15], "loan_ids": [14], "student_ids": [10]}, "message": "续借成功。新到期日：2026-12-19。", "operation_id": 11, "request_id": "e922b567-6892-4adf-80ab-585aa3046702", "versions": {"COPY:15": 2, "LOAN:14": 2, "STUDENT:10": 2}}], "final_state": ["ACTIVE", "GOOD"], "final_due_on": "2026-12-19", "final_renew_count": 1, "final_ended_at": null, "final_versions": {"LOAN:14": 2, "COPY:15": 2, "STUDENT:10": 2}}
+MARK_LOST_RETURN_RACE {"clock": "2026-12-11T16:01:02+00:00", "commands": ["MARK_LOST", "RETURN"], "inputs": [{"loan_id": 15}, {"loan_id": 15, "return_condition": "GOOD", "damage_note": ""}], "versions": {"LOAN:15": 1, "COPY:16": 1, "STUDENT:11": 1}, "request_ids": ["2d2c3c9f-9244-4b8c-9884-cc06f08f043d", "6ae76933-3afc-4f5f-92b9-594347aa0d37"], "responses": ["STALE_VERSION", {"affected_ids": {"copy_ids": [16], "loan_ids": [15], "student_ids": [11]}, "message": "归还成功。", "operation_id": 12, "request_id": "6ae76933-3afc-4f5f-92b9-594347aa0d37", "versions": {"COPY:16": 2, "LOAN:15": 2, "STUDENT:11": 2}}], "final_state": ["RETURNED", "GOOD"], "final_due_on": "2026-12-11", "final_renew_count": 1, "final_ended_at": "2026-12-11T16:01:02+00:00", "final_versions": {"LOAN:15": 2, "COPY:16": 2, "STUDENT:11": 2}}
+
+OPTIMIZED RESTART TARGET ONLY
+Environment: PYTHONOPTIMIZE=1
+Command: .venv\Scripts\python.exe manage.py test loans.tests.test_lost.LostProcessRestartTests --noinput --verbosity 2
+Observed process exit code: 0
+Found 1 test(s).
+test_new_process_replays_original_receipt_without_second_mutation (loans.tests.test_lost.LostProcessRestartTests.test_new_process_replays_original_receipt_without_second_mutation) ... ok
+Ran 1 test in 3.026s
+OK
+
+No full suite was rerun by the implementation agent after the review fixes.
+The parent workflow will append the final full-verification outcome.
+
+FINAL PARENT VERIFICATION AFTER ALL REVIEW FIXES
+Command: .venv\Scripts\python.exe manage.py test --noinput --verbosity 2
+Observed process exit code: 0
+Found 204 test(s).
+test_new_process_replays_original_receipt_without_second_mutation (loans.tests.test_lost.LostProcessRestartTests.test_new_process_replays_original_receipt_without_second_mutation) ... ok
+test_committed_post_with_response_failure_recovers_original_receipt_and_post (loans.tests.test_lost.LostTests.test_committed_post_with_response_failure_recovers_original_receipt_and_post) ... ok
+test_format_identity_resource_version_and_domain_priority_are_atomic (loans.tests.test_lost.LostTests.test_format_identity_resource_version_and_domain_priority_are_atomic) ... ok
+test_lost_preserves_loan_releases_one_slot_and_records_exact_audit (loans.tests.test_lost.LostTests.test_lost_preserves_loan_releases_one_slot_and_records_exact_audit) ... ok
+test_midnight_due_day_and_next_day_lost_display_boundary (loans.tests.test_lost.LostTests.test_midnight_due_day_and_next_day_lost_display_boundary) ... ok
+test_operator_deactivated_after_precheck_can_be_reselected_with_original_id (loans.tests.test_lost.LostTests.test_operator_deactivated_after_precheck_can_be_reselected_with_original_id) ... ok
+test_other_overdue_loan_still_blocks_real_borrow_and_renew_after_lost (loans.tests.test_lost.LostTests.test_other_overdue_loan_still_blocks_real_borrow_and_renew_after_lost) ... ok
+test_real_csrf_form_operator_recovery_receipt_listing_and_logout (loans.tests.test_lost.LostTests.test_real_csrf_form_operator_recovery_receipt_listing_and_logout) ... ok
+test_receipt_failure_rolls_back_full_state_then_same_id_succeeds (loans.tests.test_lost.LostTests.test_receipt_failure_rolls_back_full_state_then_same_id_succeeds) ... ok
+test_two_file_connections_race_distinct_lost_requests_exactly_one_end (loans.tests.test_lost.LostTests.test_two_file_connections_race_distinct_lost_requests_exactly_one_end) ... ok
+test_two_file_connections_race_lost_and_renew_exactly_one_mutation (loans.tests.test_lost.LostTests.test_two_file_connections_race_lost_and_renew_exactly_one_mutation) ... ok
+test_two_file_connections_race_lost_and_return_exactly_one_end (loans.tests.test_lost.LostTests.test_two_file_connections_race_lost_and_return_exactly_one_end) ... ok
+Ran 204 tests in 158.941s
+OK
+MARK_LOST_MARK_LOST_RACE {"clock": "2026-12-11T16:01:02+00:00", "commands": ["MARK_LOST", "MARK_LOST"], "inputs": [{"loan_id": 51}, {"loan_id": 51}], "versions": {"LOAN:51": 1, "COPY:199": 1, "STUDENT:64": 1}, "request_ids": ["862b35f3-48ad-46e1-a9a2-4d9b3560d7eb", "f163f3d0-69c4-4177-bf0f-8649807c490d"], "responses": ["STALE_VERSION", {"affected_ids": {"copy_ids": [199], "loan_ids": [51], "student_ids": [64]}, "message": "遗失登记成功，借阅已结束。", "operation_id": 64, "request_id": "f163f3d0-69c4-4177-bf0f-8649807c490d", "versions": {"COPY:199": 2, "LOAN:51": 2, "STUDENT:64": 2}}], "final_state": ["LOST", "LOST"], "final_due_on": "2026-12-11", "final_renew_count": 1, "final_ended_at": "2026-12-11T16:01:02+00:00", "final_versions": {"LOAN:51": 2, "COPY:199": 2, "STUDENT:64": 2}}
+MARK_LOST_RENEW_RACE {"clock": "2026-12-11T16:01:02+00:00", "commands": ["MARK_LOST", "RENEW"], "inputs": [{"loan_id": 52}, {"loan_id": 52}], "versions": {"LOAN:52": 1, "COPY:200": 1, "STUDENT:65": 1}, "request_ids": ["b03379d0-c834-4517-8a79-2c9a5ef1ca21", "08806223-a749-49f1-b42d-be3ce17cf6ba"], "responses": ["STALE_VERSION", {"affected_ids": {"copy_ids": [200], "loan_ids": [52], "student_ids": [65]}, "message": "续借成功。新到期日：2026-12-19。", "operation_id": 65, "request_id": "08806223-a749-49f1-b42d-be3ce17cf6ba", "versions": {"COPY:200": 2, "LOAN:52": 2, "STUDENT:65": 2}}], "final_state": ["ACTIVE", "GOOD"], "final_due_on": "2026-12-19", "final_renew_count": 1, "final_ended_at": null, "final_versions": {"LOAN:52": 2, "COPY:200": 2, "STUDENT:65": 2}}
+MARK_LOST_RETURN_RACE {"clock": "2026-12-11T16:01:02+00:00", "commands": ["MARK_LOST", "RETURN"], "inputs": [{"loan_id": 53}, {"loan_id": 53, "return_condition": "GOOD", "damage_note": ""}], "versions": {"LOAN:53": 1, "COPY:201": 1, "STUDENT:66": 1}, "request_ids": ["627dcd24-d719-40ca-8fff-053efbe60367", "e8557b9c-36cf-4844-ba8f-0e188146addf"], "responses": ["STALE_VERSION", {"affected_ids": {"copy_ids": [201], "loan_ids": [53], "student_ids": [66]}, "message": "归还成功。", "operation_id": 66, "request_id": "e8557b9c-36cf-4844-ba8f-0e188146addf", "versions": {"COPY:201": 2, "LOAN:53": 2, "STUDENT:66": 2}}], "final_state": ["RETURNED", "GOOD"], "final_due_on": "2026-12-11", "final_renew_count": 1, "final_ended_at": "2026-12-11T16:01:02+00:00", "final_versions": {"LOAN:53": 2, "COPY:201": 2, "STUDENT:66": 2}}
+Final check: 0 issues. Final makemigrations check: No changes detected. Final uv --no-cache pip check: 4 packages compatible.

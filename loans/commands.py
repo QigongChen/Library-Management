@@ -194,6 +194,43 @@ class Return:
             versions=loan_versions(loan), message='归还成功。')
 
 
+def mark_lost_eligibility(loan):
+    if loan.status != Loan.Status.ACTIVE:
+        return 'ALREADY_ENDED', '此借阅已结束，不能登记遗失。'
+    if loan.copy.condition == BookCopy.Condition.LOST:
+        return 'COPY_UNAVAILABLE', '此实体册已登记遗失。'
+    return None, '确认遗失后结束此笔借阅，实体册将不可借且不可修复。'
+
+
+class MarkLost:
+    validate = staticmethod(resource_identifier)
+
+    def apply(self, payload, expected_versions, identity):
+        loan = loan_resource(payload, 'default')
+        validate_versions(expected_versions, loan_versions(loan), '必须提供借阅、实体册和学生的三个版本。')
+        code, message = mark_lost_eligibility(loan)
+        if code:
+            raise DomainError(code, message, status=409)
+        loan_key, copy_key = f'LOAN:{loan.pk}', f'COPY:{loan.copy_id}'
+        before = {loan_key: {'status': loan.status, 'ended_at': loan.ended_at},
+                  copy_key: {'condition': loan.copy.condition}}
+        loan.status = str(Loan.Status.LOST)
+        loan.ended_at = identity.occurred_at
+        loan.version += 1
+        loan.save(using='default', update_fields=['status', 'ended_at', 'version'])
+        loan.copy.condition = str(BookCopy.Condition.LOST)
+        loan.copy.version += 1
+        loan.copy.save(using='default', update_fields=['condition', 'version'])
+        loan.student.version += 1
+        loan.student.save(using='default', update_fields=['version'])
+        return Mutation(before_fields=before,
+            after_fields={loan_key: {'status': loan.status, 'ended_at': loan.ended_at.isoformat()},
+                          copy_key: {'condition': loan.copy.condition}},
+            resources=(('COPY', loan.copy_id), ('STUDENT', loan.student_id)),
+            affected_ids={'copy_ids': [loan.copy_id], 'student_ids': [loan.student_id], 'loan_ids': [loan.pk]},
+            versions=loan_versions(loan), message='遗失登记成功，借阅已结束。')
+
+
 def repair_resource(payload, alias):
     copy = BookCopy.objects.using(alias).filter(pk=payload['copy_id'], is_effective=True).first()
     if copy is None:
