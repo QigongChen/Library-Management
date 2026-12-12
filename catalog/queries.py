@@ -4,7 +4,7 @@ from .validation import positive_page, text_field
 
 
 def project_copy(copy, current_loan_id=None):
-    """Loan integration supplies the active ID in E2; currently none exists."""
+    """Project a copy with active borrowing from the same read snapshot."""
     reasons = [reason for reason in ('LOST', 'DAMAGED') if copy.condition == reason]
     if current_loan_id is not None:
         reasons.append('ON_LOAN')
@@ -26,6 +26,9 @@ def copies(filters, account, instant, today):
             records = records.filter(**{field if field == 'copy_code' else 'title__contains': value})
     total = records.count()
     start = (page - 1) * page_size
-    items = [project_copy(copy) for copy in records.order_by('-id')[start:start + page_size]]
+    from loans.models import Loan
+    selected = list(records.order_by('-id')[start:start + page_size])
+    active = dict(Loan.objects.using('read').filter(copy_id__in=[c.pk for c in selected], status='ACTIVE').values_list('copy_id', 'pk'))
+    items = [project_copy(copy, active.get(copy.pk)) for copy in selected]
     return {'as_of': instant.isoformat(), 'today': today.isoformat(), 'items': items,
             'total': total, 'page': page, 'page_size': page_size}

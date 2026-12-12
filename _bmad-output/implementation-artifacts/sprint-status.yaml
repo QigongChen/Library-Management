@@ -18,8 +18,8 @@ development_status:
   1-4-登记并查询学生: done
   epic-1-retrospective: optional
 
-  epic-2: backlog
-  2-1-借出可借实体册: backlog
+  epic-2: in-progress
+  2-1-借出可借实体册: done
   2-2-看懂借阅资格拒绝原因: backlog
   2-3-按规则续借一次: backlog
   2-4-归还图书并登记破损修复: backlog
@@ -37,9 +37,11 @@ development_status:
   4-1-查询当前逾期名单并人工提醒: backlog
   4-2-核对首页四项统计与库存明细: backlog
   epic-4-retrospective: optional
-last_updated: 2026-12-11
+last_updated: 2026-12-12
 project_key: NOKEY
 story_location: _bmad-output/implementation-artifacts
 
 # Story1.4：独立评审修正后，父流程137项自动测试通过；原Y证据已保存，等待主项目人工验收，保持review，E1仍in-progress。
 # 后续：2026-12-11用户明确确认Story1.4主项目人工验收通过，转done；E1四张故事均done，epic-1转done。回顾仍optional，E2～E4保持backlog。
+# 后续：2026-12-12完成Story2.1实现与内置评审修正，父流程165项测试通过；2.1置review等待用户人工验收，E2为in-progress，其余未实施故事保持backlog。
+# 后续：2026-12-12用户明确确认Story2.1主项目人工验收通过，2.1转done；E2完成1/5，保持in-progress，2.2～2.5未开始。本次仅更新记录，不重跑测试。

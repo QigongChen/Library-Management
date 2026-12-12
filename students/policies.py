@@ -56,13 +56,10 @@ def registration(payload):
 
 
 def loan_projection_source(student_ids, today):
-    """E2 must supply loan facts here, using the existing read snapshot.
-
-    Return iterable mappings with student_id, status, due_on (date). No Loan
-    model exists yet: empty means zero borrowing, not a loan implementation.
-    This batch seam avoids a future query per student.
-    """
-    return ()
+    """Materialize real ACTIVE facts in the caller's existing read snapshot."""
+    from loans.models import Loan
+    return list(Loan.objects.using('read').filter(student_id__in=student_ids, status='ACTIVE')
+                .values('student_id', 'status', 'due_on'))
 
 
 def project_student(student, loans, today):

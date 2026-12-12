@@ -1,6 +1,6 @@
 # 班级图书角
 
-当前实现 Story 1.1 登录/退出、Story 1.2 管理员身份声明、Story 1.3 实体册登记与查询及 Story 1.4 学生登记与查询，接入公共审计、幂等收据和只读快照。借还、撤销及统计尚未实现。无 Django 管理后台或候选管理页面。
+当前实现 Story 1.1 登录/退出、Story 1.2 管理员身份声明、Story 1.3 实体册登记与查询、Story 1.4 学生登记与查询及 Story 2.1 借出，接入公共审计、幂等收据和只读快照。续借、归还、遗失、撤销及统计尚未实现。无 Django 管理后台或候选管理页面。
 
 ## Windows 冷启动
 
@@ -25,7 +25,7 @@
 首次加载设置会在忽略的 `.local/secret_key` 保存随机配置密钥，SQLite 绝对路径为仓库下 `.local/db.sqlite3`。保留这两个文件才能保留账号及未过期会话；密钥更换会使现有会话失效。不要把它们提交版本库。此启动方式供本机 HTTP 演示；跨主机 HTTPS 部署不在本故事范围。
 
 ```powershell
-.venv\Scripts\python.exe manage.py test accounts library_core catalog students --verbosity 2
+.venv\Scripts\python.exe manage.py test --verbosity 2
 ```
 
 测试包括真实 CSRF、外站 next、错误/空凭据、过期会话、退出 cookie 重放及初始化幂等。一般测试使用独立测试库；重启测试另建临时文件库，启动并真正停止三个服务进程，通过 HTTP 验证两次重启。`LIBRARY_DATABASE_PATH` 仅供该隔离测试覆盖文件路径；正常演示不要设置。测试不会创建演示账号。测试临时账号和密码只在隔离库中使用。
@@ -88,7 +88,7 @@ Story 1.1 的19项回归保留；最终101项测试通过（63.939秒），其�
 
 失败页面保留原输入与请求号，不显示业务列表。刷新失败的POST或重试沿用原请求号；“查询本次是否已成功”只查当前账号收据，404仍需原号重试。只有开始独立的新登记时点击相应链接；不要为了重试另开新登记。缺失或格式错误的请求号需保留原始表单查明，页面不会悄悄替换请求号。
 
-给B/C的接缝：catalog.commands.RegisterCopy在default锁内检查全历史册号；catalog.queries.project_copy统一投影册况与可借原因。当前没有Loan，生产current_loan_id始终null；E2须将真实ACTIVE借阅接入统一投影并复验，不可把纯投影测试当作借阅已实现。业务页面不得直接写ORM、另造审计/收据或查询session事务。
+给B/C的接缝：catalog.commands.RegisterCopy在default锁内检查全历史册号；catalog.queries.project_copy统一投影册况与可借原因。Story 2.1已在同一read快照内批量接入真实ACTIVE借阅，current_loan_id及可借状态由其派生。业务页面不得直接写ORM、另造审计/收据或查询session事务。
 
 
 ## 学生登记与查询（Story 1.4）
@@ -101,6 +101,16 @@ Story 1.4 已接入主项目，2026-12-11用户确认本项目人工验收通过
 
 失败时保留输入和原请求号，沿用同号重试；已成功同号同内容返回原收据，改变内容或身份返回冲突。不要以新请求号替代不确定的重试。
 
-后续E2接入 `students.policies.loan_projection_source(student_ids, today)`：在已有read快照内批量提供含student_id/status/due_on日期的借阅事实。统一投影仅计算ACTIVE笔数，due_on早于北京时间today才逾期。现无Loan，返回0/false；带活动/结束状态和跨日的测试夹具用于验证投影，不表示已完成借还功能。
+Story 2.1已接入 `students.policies.loan_projection_source(student_ids, today)`：在已有read快照内批量提供含student_id/status/due_on日期的借阅事实。统一投影仅计算ACTIVE笔数，due_on早于北京时间today才逾期。现由真实Loan表批量读取ACTIVE记录，不存独立额度计数。
 
-最新集成验证：独立评审修正后，父流程137项测试全部通过（106.676秒），依赖、配置和迁移检查通过。失败页支持保留原内容的同号重试及收据查询；学生与图书入口均保留。用户随后确认Story1.4主项目人工验收通过，Story1.4与E1均为done；E2未开发。本次仅更新验收记录，未重新运行测试。
+最新集成验证：独立评审修正后，父流程137项测试全部通过（106.676秒），依赖、配置和迁移检查通过。失败页支持保留原内容的同号重试及收据查询；学生与图书入口均保留。用户随后确认Story1.4主项目人工验收通过，Story1.4与E1均为done；此处为Story1.4验收时的历史记录；Story2.1最新验证另见下方。
+
+## 借出（Story 2.1）
+
+从首页“办理借出”（`/loans`）依次选择实体册、学生并确认；可按册号/书名或班级/学号/姓名筛选。确认页展示册况、当前在借/逾期和预计14天借期，每次显式选择实际管理员。最终借出日取取得写锁后的服务端北京时间，到期日加14天，实际日期和借阅编号保存在成功收据中。
+
+学生最多在借两册，有当前逾期不能新借；只有有效GOOD且无ACTIVE借阅的册可借。确认后资料版本变化会拒绝，请明确重新选择并确认。失败页保留原版本、ID、操作者和请求号，提供原号收据查询及原样重试；不确定是否成功时沿用原号，不能用新号代替重试。
+
+自动验证仅迁移临时空库或含E1资料/审计/收据的副本，未升级演示库。人工试用前先停止服务并备份`.local`，再使用同一解释器执行`manage.py migrate --database default`并启动服务。逐AC证据、测试命令、隔离人工验收及重启步骤见 [Story 2.1验证记录](_bmad-output/implementation-artifacts/story-2-1-verification.md)。2026-12-12用户确认Story 2.1主项目人工验收通过，状态done；E2完成1/5，后续故事保持backlog。
+
+Story 2.1最终验证：独立评审修正后，父流程165项测试全部通过（143.508秒），依赖、Django和迁移检查均通过。漏选管理员可保留原请求补选，暂时失败仍原号原内容重试；UI显示中文册况及北京时间。用户随后确认人工验收通过，故事已为done。本次只同步验收记录，未重跑测试或提交推送。

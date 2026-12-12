@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>借出 · {% if select_students %}选择学生{% else %}选择实体册{% endif %}</h1>
+<p><a href="{% url 'home' %}">首页</a> · <a href="{% url 'loans' %}">重新选册</a></p>
+{% if select_students %}<p>已选实体册编号：{{ copy_id }}</p>{% endif %}
+<form method="get" action="{% url 'loans' %}">
+{% if select_students %}<input type="hidden" name="copy_id" value="{{ copy_id }}">
+<label>班级<input name="class_name" value="{{ filters.class_name }}"></label>
+<label>学号<input name="student_no" value="{{ filters.student_no }}"></label>
+<label>姓名<input name="name" value="{{ filters.name }}"></label>
+{% else %}<label>册号<input name="copy_code" value="{{ filters.copy_code }}"></label>
+<label>书名<input name="title" value="{{ filters.title }}"></label>{% endif %}
+<button>查询</button></form>
+<p>共 {{ listing.total }} 项 · 第 {{ listing.page }} 页 · 截至 {{ display_time }}（北京时间） · 北京日期 {{ listing.today }}</p>
+<ul>{% for item in items %}<li>
+{% if select_students %}{{ item.record.name }} · {{ item.record.class_name }} · {{ item.record.student_no }} · 在借 {{ item.record.active_loan_count }} · {% if item.record.has_overdue %}有逾期{% else %}无逾期{% endif %}
+{% else %}{{ item.record.title }} · {{ item.record.copy_code }} · 册况：{{ item.condition_label }} · {% if item.record.is_available %}可借{% else %}不可借{% endif %}{% for reason in item.reason_labels %} · {{ reason }}{% endfor %}{% endif %}
+<a href="{{ item.url }}">选择并继续</a></li>{% empty %}<li>没有符合条件的有效资料。</li>{% endfor %}</ul>
+<nav>{% if previous_url %}<a href="{{ previous_url }}">上一页</a>{% endif %} {% if next_url %}<a href="{{ next_url }}">下一页</a>{% endif %}</nav>
+{% endblock %}

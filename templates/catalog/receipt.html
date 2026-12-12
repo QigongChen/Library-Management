@@ -1,8 +1,9 @@
 {% extends 'base.html' %}
 {% block content %}
 <section class="panel">
-  <h1>登记收据</h1>
+  <h1>操作收据</h1>
   <p role="status">{{ receipt.result.message }}</p>
+  {% if receipt.result.affected_ids.loan_ids %}<p>借阅编号：{% for identifier in receipt.result.affected_ids.loan_ids %}{{ identifier }} {% endfor %}</p>{% endif %}
   <p>请求号：{{ receipt.request_id }}</p>
   <p>操作编号：{{ receipt.result.operation_id }}</p>
   {% if receipt.result.affected_ids.student_ids %}<p>学生编号：{% for identifier in receipt.result.affected_ids.student_ids %}{{ identifier }}{% if not forloop.last %}、{% endif %}{% endfor %}</p><p><a href="{% url 'students' %}">开始新登记或查询学生</a></p>{% endif %}
@@ -10,4 +11,5 @@
   <p><a href="{% url 'copies' %}">开始新登记或查询实体册</a></p>{% endif %}
   <p><a href="{% url 'home' %}">返回首页</a></p>
 </section>
+<p><a href="{% url 'loans' %}">办理借出</a></p>
 {% endblock %}

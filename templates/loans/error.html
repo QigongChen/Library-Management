@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}<h1>借出未完成</h1><p role="alert">{{ error.message }}（{{ error.code }}）</p>
+{% for label,messages in validation_errors %}<p role="alert">{{ label }}：{% for message in messages %}{{ message }} {% endfor %}</p>{% endfor %}
+{% if request.method == 'POST' %}
+<section><h2>恢复本次请求</h2>
+<p>请保留原请求号、资源编号和版本。结果不确定时，不要更换UUID重试。</p>
+{% if attempted_id %}<p>请求号 {{ attempted_id }} · <a href="{% url 'request-receipt' attempted_id %}">查询原号收据</a>；未查到仍沿用原号重试。</p>{% endif %}
+{% if operator_choices_unavailable %}<p role="alert">暂无法加载管理员候选，请保留原表单，稍后沿用原号重试。</p>{% endif %}
+<form method="post" action="{% url 'loans' %}">{% csrf_token %}{% for key,value in submitted_fields %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+{% if operator_form %}{{ operator_form.operator_id.as_field_group }}<button>声明管理员并重提本次请求</button>{% else %}<button>原样重试</button>{% endif %}</form>
+</section>
+<section><h2>独立的新借出</h2><p>仅在确认本次结果后，或确实要办理另一笔独立借出时，才开始新请求。资料变化须重新选择并确认；新请求不能代替结果不确定的原号重试。</p>
+<p><a href="{% url 'loans' %}">开始独立的新借出</a></p></section>
+{% else %}<p><a href="{{ retry_url }}">重试本次查询</a></p><p><a href="{% url 'loans' %}">重新选择</a></p>{% endif %}
+{% endblock %}

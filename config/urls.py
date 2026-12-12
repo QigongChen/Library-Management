@@ -15,5 +15,6 @@ urlpatterns = [
     path('', include('accounts.urls')),
     path('', include('catalog.urls')),
     path('', include('students.urls')),
+    path('', include('loans.urls')),
     path('static/app.css', app_css, name='app-css'),
 ]

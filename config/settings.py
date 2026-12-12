@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     'library_core.apps.LibraryCoreConfig',
     'catalog.apps.CatalogConfig',
     'students.apps.StudentsConfig',
+    'loans.apps.LoansConfig',
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',

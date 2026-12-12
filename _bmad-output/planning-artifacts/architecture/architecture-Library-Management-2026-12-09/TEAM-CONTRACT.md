@@ -62,6 +62,8 @@ HTML成功POST用303跳转到受保护收据/详情；验证错误400、业务�
 
 不另建REST服务；所有页面适配同一内部合同。后续需要JSON也只能是同一execute/query的适配器，不复制业务规则。
 
+借出确认新增只读 `query('borrow_form', {copy_id,student_id}, account)`：两个ID为严格正整数；未知参数拒绝。GET /loans适配器只把有界ASCII十进制ID转为整数，重复参数拒绝。一次read快照返回 `{as_of,today,copy,student,versions}`，copy/student沿用copies/students元素投影，versions恰好COPY及STUDENT两键。不存在或失效返回NOT_FOUND。该查询仅作确认，POST仍提交原版本并锁内复核。GET /loans无ID选册，仅copy_id选学生，两ID均有时确认；每步仅使用一个query快照。
+
 ## 状态变更与撤销矩阵
 
 | 操作 | 前置与有效结果 | 撤销恢复的业务字段 |
