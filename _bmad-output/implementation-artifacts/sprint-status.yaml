@@ -35,7 +35,7 @@ development_status:
 
   epic-4: in-progress
   4-1-查询当前逾期名单并人工提醒: review
-  4-2-核对首页四项统计与库存明细: backlog
+  4-2-核对首页四项统计与库存明细: review
   epic-4-retrospective: optional
 last_updated: 2026-12-12
 project_key: NOKEY
@@ -61,3 +61,6 @@ story_location: _bmad-output/implementation-artifacts
 # 收尾：按BMAD步骤5将Build规格标为done，仅代表开发及审查交付完成；Story2.5冲刺仍review，人工验收未执行。
 
 # 2026-12-12：Story4.1独立reports模块实现及oneshot独立审查完成，首轮214项、最终217项全套均通过（最终150.241秒）；配置/迁移/依赖检查通过。Build规格done、冲刺review；E4为in-progress，4.2仍backlog。人工浏览器及真实3.3撤销联调待执行，未操作演示库。
+
+# 2026-12-12：Story4.2在同一reports包实现dashboard只读查询与首页四项统计，专项14项（5.058秒）、全量231项（188.633秒）均通过；check与迁移漂移通过，无新迁移。Build规格done、冲刺review等待人工验收；E4仍in-progress，四张卡均已开发，E3四张仍backlog（同学在做3.x）。真实UNDO联调待合并3.3，未操作演示库，未提交推送。
+# 复核记录：四项必须一次query取回（分次取数实测混用两个快照）；审计记录不可删除，七行样例改为独立用例；首页改读快照后AuthenticationTests需声明read库。

@@ -1,3 +1,4 @@
+from catalog.models import BookCopy
 from catalog.validation import positive_page, text_field as copy_text
 from library_core.errors import invalid
 from loans.models import Loan
@@ -40,3 +41,18 @@ def overdue(filters, account, instant, today):
     } for loan in selected]
     return {'as_of': instant.isoformat(), 'today': today.isoformat(), 'items': items,
             'total': total, 'page': page, 'page_size': size}
+
+
+def dashboard(filters, account, instant, today):
+    """Project the four inventory values from the caller's single read snapshot."""
+    if filters:
+        raise invalid('统计查询不接受筛选字段。')
+    copies = BookCopy.objects.using('read').filter(is_effective=True)
+    active = Loan.objects.using('read').filter(
+        status=Loan.Status.ACTIVE, copy__is_effective=True, student__is_effective=True)
+    return {'as_of': instant.isoformat(), 'today': today.isoformat(),
+            'total_copies': copies.count(),
+            'available_copies': copies.filter(condition=BookCopy.Condition.GOOD).exclude(
+                pk__in=active.values('copy_id')).count(),
+            'on_loan_copies': active.count(),
+            'overdue_loans': active.filter(due_on__lt=today).count()}

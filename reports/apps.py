@@ -7,5 +7,6 @@ class ReportsConfig(AppConfig):
 
     def ready(self):
         from library_core.queries import QUERY_POLICIES
-        from .queries import overdue
+        from .queries import dashboard, overdue
         QUERY_POLICIES['overdue'] = overdue
+        QUERY_POLICIES['dashboard'] = dashboard

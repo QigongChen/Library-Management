@@ -3,6 +3,23 @@
 <section class="card">
   <h1>已登录</h1>
   <p>当前共用账号：<strong>{{ request.user.username }}</strong></p>
+  {% if error %}
+  <p role="alert">{{ error.message }}（{{ error.code }}）</p>
+  {% else %}
+  <h2>库存统计</h2>
+  <p>截至 {{ display_time }}（北京时间），业务日期 {{ summary.today }}。四项取自同一快照，逾期按笔计。</p>
+  <table>
+    <caption>首页四项统计</caption>
+    <thead><tr><th scope="col">统计项</th><th scope="col">数量</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">总册数</th><td>{{ summary.total_copies }}</td></tr>
+      <tr><th scope="row">可借册数</th><td>{{ summary.available_copies }}</td></tr>
+      <tr><th scope="row">在借册数</th><td>{{ summary.on_loan_copies }}</td></tr>
+      <tr><th scope="row">当前逾期笔数</th><td>{{ summary.overdue_loans }}</td></tr>
+    </tbody>
+  </table>
+  <p><a href="{% url 'copies' %}">按明细核对实体册</a> · <a href="{% url 'overdue' %}">核对当前逾期名单</a></p>
+  {% endif %}
   <p><a href="{% url 'copies' %}">登记与查询实体册</a></p>
   <p><a href="{% url 'students' %}">登记与查询学生</a></p>
   <form method="post" action="{% url 'logout' %}">
