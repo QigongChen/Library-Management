@@ -10,5 +10,7 @@ class CatalogConfig(AppConfig):
         from library_core.queries import QUERY_POLICIES
         from .commands import RegisterCopy
         from .queries import copies
+        from .registrations import registration_preview
         COMMAND_POLICIES['REGISTER_COPY'] = RegisterCopy()
         QUERY_POLICIES['copies'] = copies
+        QUERY_POLICIES['registration_preview'] = registration_preview

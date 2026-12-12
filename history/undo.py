@@ -17,17 +17,21 @@ from django.db.models import Q
 from accounts.clock import beijing_time
 from catalog.models import BookCopy
 from loans.models import Loan
+from loans.references import effective_references
 from students.models import Student
 from students.policies import ACTIVE_LOAN_LIMIT
 from library_core.errors import DomainError, invalid
 from library_core.models import Operation, OperationResource, UndoRecord
 from library_core.serialization import MAX_ID, loads_object
 
-UNDOABLE_KINDS = ('BORROW', 'RENEW', 'RETURN', 'MARK_LOST', 'REPAIR')
+UNDOABLE_KINDS = ('BORROW', 'RENEW', 'RETURN', 'MARK_LOST', 'REPAIR',
+                  'REGISTER_COPY', 'REGISTER_STUDENT')
 SNAPSHOT_VERSION = 1
 LOAN_KINDS = ('BORROW', 'RENEW', 'RETURN', 'MARK_LOST')
-COPY_KINDS = ('BORROW', 'RETURN', 'MARK_LOST', 'REPAIR')
-STUDENT_KINDS = ('BORROW', 'RETURN', 'MARK_LOST')
+COPY_KINDS = ('BORROW', 'RETURN', 'MARK_LOST', 'REPAIR', 'REGISTER_COPY')
+STUDENT_KINDS = ('BORROW', 'RETURN', 'MARK_LOST', 'REGISTER_STUDENT')
+# Registrations are the two kinds whose restore is "archive the row", not "undo a loan".
+REGISTRATION_KINDS = ('REGISTER_COPY', 'REGISTER_STUDENT')
 
 REASONS = {
     'UNDO_NOT_REVERSIBLE': '撤销操作本身不可撤销。',
@@ -241,6 +245,8 @@ def _blocking(target, relations, alias):
 
 def _violations(kind, copy_id, student_id, loan_id, before, alias):
     """Trial the restored state against snapshots and current rows."""
+    if kind in REGISTRATION_KINDS:
+        return _registration_restoration(kind, copy_id, student_id, alias)
     if kind in ('RETURN', 'MARK_LOST'):
         return _active_restoration(copy_id, student_id, loan_id, before, alias)
     if kind == 'REPAIR':
@@ -250,6 +256,17 @@ def _violations(kind, copy_id, student_id, loan_id, before, alias):
         if Loan.objects.using(alias).filter(copy_id=copy_id, status='ACTIVE').exists():
             return [dict(code='COPY_ON_LOAN',
                          message='该实体册仍有在借借阅，不能恢复为破损。')]
+    return []
+
+
+def _registration_restoration(kind, copy_id, student_id, alias):
+    """A registration may only be archived while no live loan points at the row."""
+    referenced = effective_references(alias=alias, **(
+        {'copy_id': copy_id} if kind == 'REGISTER_COPY' else {'student_id': student_id}))
+    if referenced:
+        resource = '实体册' if kind == 'REGISTER_COPY' else '学生资料'
+        return [dict(code='EFFECTIVE_REFERENCE',
+                     message=f'该{resource}仍有未撤销的借阅（含已归还、遗失），不能撤销建档；请先逐笔撤销相关借阅。')]
     return []
 
 

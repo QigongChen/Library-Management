@@ -1,0 +1,1842 @@
+diff --git a/catalog/apps.py b/catalog/apps.py
+index 52fb002..a45afdb 100644
+--- a/catalog/apps.py
++++ b/catalog/apps.py
+@@ -10,5 +10,7 @@ class CatalogConfig(AppConfig):
+         from library_core.queries import QUERY_POLICIES
+         from .commands import RegisterCopy
+         from .queries import copies
++        from .registrations import registration_preview
+         COMMAND_POLICIES['REGISTER_COPY'] = RegisterCopy()
+         QUERY_POLICIES['copies'] = copies
++        QUERY_POLICIES['registration_preview'] = registration_preview
+diff --git a/catalog/commands.py b/catalog/commands.py
+index 3bd5f71..6c1b8c8 100644
+--- a/catalog/commands.py
++++ b/catalog/commands.py
+@@ -1,8 +1,24 @@
+ from library_core.commands import Mutation
+ from library_core.errors import DomainError, invalid
++from loans.references import effective_references
+ from .models import BookCopy
+ from .validation import registration
+ 
++# The only fields a re-registration may correct; the business key never moves.
++CORRECTABLE_FIELDS = ('title', 'author')
++
++
++def _version_identifier(expected_versions, resource_type, message):
++    """Re-registration addresses exactly one archived row of this type."""
++    if len(expected_versions) != 1:
++        raise invalid('重新登记必须且只能提供一个资源版本。', field='expected_versions')
++    key, version = next(iter(expected_versions.items()))
++    prefix, _, identifier = key.partition(':')
++    if (prefix != resource_type or not identifier.isascii()
++            or not identifier.isdecimal() or len(identifier) > 19):
++        raise invalid(message, field='expected_versions')
++    return int(identifier)
++
+ 
+ class RegisterCopy:
+     def validate(self, payload):
+@@ -10,7 +26,9 @@ class RegisterCopy:
+ 
+     def apply(self, prepared, expected_versions, identity):
+         if expected_versions:
+-            raise invalid('新登记的资源版本必须为空对象。', field='expected_versions')
++            return self._reregister(prepared, expected_versions)
++        if prepared.pop('same_entity_ack', None):
++            raise invalid('首次登记不接受同一对象声明。', field='same_entity_ack')
+         # The outer IMMEDIATE transaction serializes this check and insert.
+         # Unrelated database integrity failures remain INTERNAL_ERROR in core.
+         if BookCopy.objects.using('default').filter(copy_code=prepared['copy_code']).exists():
+@@ -22,3 +40,40 @@ class RegisterCopy:
+         return Mutation(after_fields={f'COPY:{copy.pk}': fields}, resources=(('COPY', copy.pk),),
+                         affected_ids={'copy_ids': [copy.pk], 'student_ids': [], 'loan_ids': []},
+                         versions={f'COPY:{copy.pk}': copy.version}, message='实体册登记成功。')
++
++    def _reregister(self, prepared, expected_versions):
++        """Re-activate the archived row of the same copy; never insert a second one."""
++        copy_id = _version_identifier(expected_versions, 'COPY',
++                                      '重新登记必须提供该实体册的 COPY 版本。')
++        if not prepared.get('same_entity_ack'):
++            raise invalid('重新登记必须先声明登记的是同一本书。', field='same_entity_ack')
++        copy = BookCopy.objects.using('default').filter(pk=copy_id).first()
++        if copy is None:
++            raise DomainError('NOT_FOUND', '实体册不存在，无法重新登记。', status=404)
++        if copy.copy_code != prepared['copy_code']:
++            raise invalid('册号与要重新登记的实体册不一致。', field='copy_code')
++        key = f'COPY:{copy.pk}'
++        if expected_versions[key] != copy.version:
++            raise DomainError('STALE_VERSION', '资料已变化，请刷新并重新确认。', status=409)
++        if copy.is_effective:
++            raise DomainError('INVALID_INPUT', '该实体册仍然有效，无需重新登记。', status=409)
++        if effective_references(copy_id=copy.pk):
++            raise DomainError('DEPENDENCY_EXISTS', '该实体册仍有未撤销的借阅记录（含已归还、遗失），请先逐笔撤销后再重新登记。',
++                              status=409)
++        before, after, changed = {}, {}, {}
++        for field in CORRECTABLE_FIELDS:
++            if getattr(copy, field) != prepared[field]:
++                before[field] = getattr(copy, field)
++                after[field] = prepared[field]
++                changed[field] = prepared[field]
++        before['is_effective'] = copy.is_effective
++        after['is_effective'] = True
++        for field, value in changed.items():
++            setattr(copy, field, value)
++        copy.is_effective = True
++        copy.version += 1
++        copy.save(using='default', update_fields=[*changed, 'is_effective', 'version'])
++        return Mutation(before_fields={key: before}, after_fields={key: after},
++                        resources=(('COPY', copy.pk),),
++                        affected_ids={'copy_ids': [copy.pk], 'student_ids': [], 'loan_ids': []},
++                        versions={key: copy.version}, message='实体册重新登记成功。')
+diff --git a/catalog/tests/test_services.py b/catalog/tests/test_services.py
+index cc66b3f..a2232a3 100644
+--- a/catalog/tests/test_services.py
++++ b/catalog/tests/test_services.py
+@@ -103,10 +103,11 @@ class CatalogServicesTests(TransactionTestCase):
+             self.assertEqual(error.exception.code, 'IDEMPOTENCY_CONFLICT')
+         self.assertEqual(self.counts(), (1, 1, 1, 1))
+ 
+-    def test_new_registration_requires_empty_versions(self):
++    def test_versions_without_the_same_entity_declaration_are_rejected(self):
+         with self.assertRaises(DomainError) as error:
+             execute('REGISTER_COPY', self.payload, replace(self.context, expected_versions={'COPY:1': 1}))
+-        self.assertEqual(error.exception.status, 400)
++        self.assertEqual((error.exception.status, list(error.exception.field_errors)),
++                         (400, ['same_entity_ack']))
+         self.assertEqual(self.counts(), (0, 0, 0, 0))
+ 
+     def test_direct_auth_and_invalid_operator_rejected_without_writes(self):
+diff --git a/catalog/tests/test_views.py b/catalog/tests/test_views.py
+index 9ebd2df..b69c754 100644
+--- a/catalog/tests/test_views.py
++++ b/catalog/tests/test_views.py
+@@ -175,7 +175,7 @@ class CatalogViewTests(TransactionTestCase):
+         for url in ['/copies?unknown=x', '/copies?title=x&title=y', '/copies?page=0']:
+             self.assertEqual(self.client.get(url).status_code, 400)
+         self.assertContains(self.client.get('/loans'), '选择实体册')
+-        for url in ['/admin/', '/registrations/preview']:
++        for url in ['/admin/', '/registrations/preview/query']:
+             self.assertEqual(self.client.get(url).status_code, 404)
+ 
+     def test_padded_full_length_form_submits_without_browser_truncation(self):
+diff --git a/catalog/urls.py b/catalog/urls.py
+index 3974597..9b242cf 100644
+--- a/catalog/urls.py
++++ b/catalog/urls.py
+@@ -2,4 +2,6 @@ from django.urls import path
+ from . import views
+ 
+ urlpatterns = [path('copies', views.copies, name='copies'),
++               path('registrations', views.registrations, name='registrations'),
++               path('registrations/preview', views.registration_preview_api, name='registration-preview'),
+                path('requests/<str:request_id>', views.receipt, name='request-receipt')]
+diff --git a/catalog/validation.py b/catalog/validation.py
+index 460f1dc..682071e 100644
+--- a/catalog/validation.py
++++ b/catalog/validation.py
+@@ -2,6 +2,9 @@
+ from library_core.errors import DomainError, invalid
+ 
+ FIELDS = {'copy_code': (64, '册号'), 'title': (200, '书名'), 'author': (100, '作者')}
++# Optional, HTML-adapted declaration that a re-registration targets the archived
++# row of the same entity. Only a real bool is accepted here.
++ACK_FIELD = 'same_entity_ack'
+ 
+ 
+ def text_field(value, field, *, optional=False):
+@@ -15,7 +18,7 @@ def text_field(value, field, *, optional=False):
+ 
+ 
+ def registration(payload):
+-    if set(payload) != set(FIELDS):
++    if set(payload) - (set(FIELDS) | {ACK_FIELD}) or not set(FIELDS) <= set(payload):
+         raise invalid('登记仅接受册号、书名和作者。')
+     result, errors = {}, {}
+     for field in FIELDS:
+@@ -23,8 +26,13 @@ def registration(payload):
+             result[field] = text_field(payload[field], field)
+         except DomainError as error:
+             errors.update(error.field_errors)
++    acknowledgement = payload.get(ACK_FIELD, False)
++    if type(acknowledgement) is not bool:
++        errors[ACK_FIELD] = ['同一对象声明只能是布尔值。']
+     if errors:
+         raise DomainError('INVALID_INPUT', '请检查登记资料。', field_errors=errors)
++    if acknowledgement:
++        result[ACK_FIELD] = True
+     return result
+ 
+ 
+diff --git a/catalog/views.py b/catalog/views.py
+index 538dea2..1446c7f 100644
+--- a/catalog/views.py
++++ b/catalog/views.py
+@@ -4,7 +4,7 @@ import sqlite3
+ 
+ from django.contrib.auth.decorators import login_required
+ from django.contrib.auth.views import redirect_to_login
+-from django.http import HttpResponse
++from django.http import HttpResponse, JsonResponse
+ from django.db import DatabaseError, OperationalError
+ from django.shortcuts import render
+ from django.urls import reverse
+@@ -12,12 +12,13 @@ from django.views.decorators.cache import never_cache
+ from django.views.decorators.http import require_GET, require_http_methods
+ 
+ from accounts.clock import beijing_time
+-from accounts.guards import AuthenticationRequired
++from accounts.guards import AuthenticationRequired, require_authenticated_account
+ from accounts.operator_context import OperatorRequired, build_operator_context
+ from library_core.commands import execute
+ from library_core.errors import DomainError, invalid
+ from library_core.queries import query
+-from library_core.serialization import request_uuid
++from library_core.serialization import dumps, request_uuid
++from students.forms import StudentForm
+ from .forms import CopyForm
+ 
+ 
+@@ -34,12 +35,13 @@ def _failure(request, form, error):
+         return _retry_response(request, error)
+     for field, messages in error.field_errors.items():
+         form.add_error(field if field in form.fields else None, messages)
+-    return render(request, 'catalog/copies.html', {'form': form, 'error': error}, status=error.status)
++    return render(request, 'catalog/copies.html', {'form': form, 'error': error,
++                  'acknowledgement': request.POST.get('same_entity_ack')}, status=error.status)
+ 
+ 
+ def _retry_response(request, error):
+     fields = [(key, value) for key in ('request_id', 'expected_versions', 'operator_id',
+-              'copy_code', 'title', 'author') for value in request.POST.getlist(key)]
++              'copy_code', 'title', 'author', 'same_entity_ack') for value in request.POST.getlist(key)]
+     return render(request, 'catalog/retry.html', {'error': error, 'submitted_fields': fields}, status=error.status)
+ 
+ 
+@@ -81,17 +83,28 @@ def _post_copies(request):
+         form.is_valid()
+         domain = DomainError(error.code, error.message, status=400, field_errors=error.field_errors)
+         return _failure(request, form, domain)
+-    allowed = {'csrfmiddlewaretoken', 'operator_id', 'copy_code', 'title', 'author', 'request_id', 'expected_versions'}
++    allowed = {'csrfmiddlewaretoken', 'operator_id', 'copy_code', 'title', 'author', 'request_id',
++               'expected_versions', 'same_entity_ack'}
+     if set(request.POST) - allowed or any(len(request.POST.getlist(key)) != 1 for key in request.POST):
+         form.is_valid()
+         return _failure(request, form, invalid('登记字段未知或重复。'))
++    # The declaration is HTML-only: absent means "not a re-registration".
++    acknowledgement = request.POST.get('same_entity_ack')
++    if acknowledgement not in (None, 'true'):
++        form.is_valid()
++        return _failure(request, form, invalid('同一对象声明取值无效。', field='same_entity_ack'))
+     if not form.is_valid():
+-        return render(request, 'catalog/copies.html', {'form': form}, status=400)
++        # Keep the declaration on the field-error page: without it the corrected
++        # resubmit would look like a first registration and be rejected.
++        return render(request, 'catalog/copies.html',
++                      {'form': form, 'acknowledgement': acknowledgement}, status=400)
+     try:
+         context = build_operator_context(request, request_id=form.cleaned_data['request_id'],
+                                          expected_versions=form.cleaned_data['expected_versions'])
+-        result = execute('REGISTER_COPY', {field: form.cleaned_data[field]
+-                         for field in ('copy_code', 'title', 'author')}, context)
++        payload = {field: form.cleaned_data[field] for field in ('copy_code', 'title', 'author')}
++        if acknowledgement == 'true':
++            payload['same_entity_ack'] = True
++        result = execute('REGISTER_COPY', payload, context)
+     except (AuthenticationRequired, OperatorRequired) as error:
+         return _failure(request, form, DomainError(error.code, error.message, field_errors=error.field_errors))
+     except DomainError as error:
+@@ -101,6 +114,60 @@ def _post_copies(request):
+     return response
+ 
+ 
++def registration_preview_result(request):
++    """Protected read of one archived registration, shared by the page and the API."""
++    try:
++        require_authenticated_account(request.user)
++    except AuthenticationRequired as error:
++        raise DomainError(error.code, error.message, status=401) from None
++    return query('registration_preview', _filters(request.GET), request.user)
++
++
++@never_cache
++@require_GET
++def registration_preview_api(request):
++    try:
++        return JsonResponse(registration_preview_result(request))
++    except DomainError as error:
++        return JsonResponse(error.as_dict(), status=error.status)
++
++
++@never_cache
++@login_required
++@require_GET
++def registrations(request):
++    """The only correction entry point: look the archived row up, then re-register it.
++
++    Without filters the page only shows the lookup forms, so the navigation link
++    never lands on a validation error.
++    """
++    if not request.GET:
++        return render(request, 'catalog/registrations.html', {'filters': {}})
++    try:
++        snapshot = registration_preview_result(request)
++    except DomainError as error:
++        if error.code == 'AUTH_REQUIRED':
++            return redirect_to_login(request.get_full_path())
++        return render(request, 'catalog/registrations.html',
++                      {'error': error, 'filters': request.GET.dict()}, status=error.status)
++    context = {'snapshot': snapshot, 'filters': request.GET.dict()}
++    if snapshot['can_reregister']:
++        context.update(**_reregistration_form(snapshot))
++    return render(request, 'catalog/registrations.html', context)
++
++
++def _reregistration_form(snapshot):
++    """Pre-fill the ordinary registration form with the archived row and its version."""
++    record, versions = snapshot['existing_record'], dumps(snapshot['versions'])
++    if snapshot['resource_type'] == 'COPY':
++        form = CopyForm(initial={'copy_code': record['copy_code'], 'title': record['title'],
++                                 'author': record['author'], 'expected_versions': versions})
++        return {'form': form, 'form_action': reverse('copies')}
++    form = StudentForm(initial={'class_name': record['class_name'], 'student_no': record['student_no'],
++                                'name': record['name'], 'expected_versions': versions})
++    return {'form': form, 'form_action': reverse('students')}
++
++
+ @never_cache
+ @login_required
+ @require_GET
+diff --git a/history/commands.py b/history/commands.py
+index 07211f4..48fd06a 100644
+--- a/history/commands.py
++++ b/history/commands.py
+@@ -24,7 +24,8 @@ from students.models import Student
+ from .undo import REASONS, evaluate
+ 
+ KIND_LABELS = {'BORROW': '借出', 'RENEW': '续借', 'RETURN': '归还',
+-               'MARK_LOST': '登记遗失', 'REPAIR': '修复'}
++               'MARK_LOST': '登记遗失', 'REPAIR': '修复',
++               'REGISTER_COPY': '图书建档', 'REGISTER_STUDENT': '学生建档'}
+ # Contract codes only: a shape failure is INVALID_INPUT, contract violations keep
+ # their own 409/404 codes. Nothing new is invented here.
+ VIOLATION_ERRORS = {
+@@ -35,6 +36,7 @@ VIOLATION_ERRORS = {
+     'COPY_INACTIVE': ('NOT_FOUND', 404),
+     'STUDENT_INACTIVE': ('NOT_FOUND', 404),
+     'LOAN_MISSING': ('NOT_FOUND', 404),
++    'EFFECTIVE_REFERENCE': ('DEPENDENCY_EXISTS', 409),
+ }
+ 
+ 
+@@ -99,6 +101,7 @@ def _restore(evaluation, reason):
+     undo_before, undo_after = {}, {}
+     loan_key = f'LOAN:{loan.pk}' if loan is not None else None
+     copy_key = f'COPY:{copy.pk}' if copy is not None else None
++    student_key = f'STUDENT:{student.pk}' if student is not None else None
+     if target.kind == 'BORROW':
+         # The loan never ended, so voiding it keeps ended_at empty.
+         _apply_row(undo_before, undo_after, loan_key, loan,
+@@ -121,6 +124,20 @@ def _restore(evaluation, reason):
+     elif target.kind == 'REPAIR':
+         _apply_row(undo_before, undo_after, copy_key, copy,
+                    {'condition': _as_condition(_snapshot(before, copy_key, ('condition',))['condition'])})
++    elif target.kind in ('REGISTER_COPY', 'REGISTER_STUDENT'):
++        # Archiving restores the row to ineffective; a first registration has an
++        # empty before snapshot and only flips the flag, a re-registration also
++        # puts back the corrected fields it recorded.
++        registration_key = copy_key if target.kind == 'REGISTER_COPY' else student_key
++        row = copy if target.kind == 'REGISTER_COPY' else student
++        if row is None:
++            raise DomainError('NOT_FOUND', '资料不存在，无法撤销建档。', status=404)
++        values = {'is_effective': False}
++        snapshot = before.get(registration_key)
++        for field in ('title', 'author') if target.kind == 'REGISTER_COPY' else ('name',):
++            if isinstance(snapshot, dict) and field in snapshot:
++                values[field] = snapshot[field]
++        _apply_row(undo_before, undo_after, registration_key, row, values)
+ 
+     versions = {}
+     for prefix, row in (('LOAN', loan), ('COPY', copy), ('STUDENT', student)):
+diff --git a/history/tests/test_undo_command.py b/history/tests/test_undo_command.py
+index 03ee887..d1df883 100644
+--- a/history/tests/test_undo_command.py
++++ b/history/tests/test_undo_command.py
+@@ -476,13 +476,15 @@ class UndoCommandTests(UndoFixture, TransactionTestCase):
+                                                      resource_id=relation.resource_id)
+                 error = self.reject('INVALID_INPUT', legacy.pk, status=400)
+                 self.assertIn('无法识别的快照版本', error.message)
++        # REGISTER_COPY is undoable since 3.4; a row without its COPY relation is
++        # still an unrecoverable snapshot shape, exactly like a bare BORROW.
+         register = Operation.objects.create(
+             kind='REGISTER_COPY', account=self.account, operator=self.operator,
+             operator_name='撤销管理员', operator_student_no='009',
+             occurred_at=instant(date(2026, 12, 1)), input='{}', before_fields='{}',
+             after_fields='{}', schema_version=1)
+         error = self.reject('INVALID_INPUT', register.pk, versions={}, status=400)
+-        self.assertIn('不在逐笔撤销范围内', error.message)
++        self.assertIn('快照缺少', error.message)
+         bare = Operation.objects.create(
+             kind='BORROW', account=self.account, operator=self.operator,
+             operator_name='撤销管理员', operator_student_no='009',
+diff --git a/history/tests/test_undo_preview.py b/history/tests/test_undo_preview.py
+index a9d959c..c9a6b41 100644
+--- a/history/tests/test_undo_preview.py
++++ b/history/tests/test_undo_preview.py
+@@ -217,7 +217,12 @@ class UndoPreviewQueryTests(UndoFixture, TransactionTestCase):
+         register = self.operation('REGISTER_COPY', after=self.copy_fields('GOOD'))
+         borrow = self.operation('BORROW', after=self.borrow_fields(1))
+         future = self.operation('BORROW', after=self.borrow_fields(2))
+-        self.assertEqual(self.preview(register.pk)['cannot_undo_code'], 'NOT_UNDOABLE_KIND')
++        # 3.4 puts registrations inside the per-operation undo scope; this one is
++        # only blocked by the two later borrows sharing its copy and student.
++        blocked_registration = self.preview(register.pk)
++        self.assertEqual(blocked_registration['cannot_undo_code'], 'BLOCKED')
++        self.assertEqual([item['operation_id'] for item in blocked_registration['blocking_operations']],
++                         [future.pk, borrow.pk])
+         blocked = self.preview(borrow.pk)
+         self.assertEqual(blocked['cannot_undo_code'], 'BLOCKED')
+         self.assertEqual([item['operation_id'] for item in blocked['blocking_operations']], [future.pk])
+diff --git a/history/undo.py b/history/undo.py
+index 403445c..2073394 100644
+--- a/history/undo.py
++++ b/history/undo.py
+@@ -17,17 +17,21 @@ from django.db.models import Q
+ from accounts.clock import beijing_time
+ from catalog.models import BookCopy
+ from loans.models import Loan
++from loans.references import effective_references
+ from students.models import Student
+ from students.policies import ACTIVE_LOAN_LIMIT
+ from library_core.errors import DomainError, invalid
+ from library_core.models import Operation, OperationResource, UndoRecord
+ from library_core.serialization import MAX_ID, loads_object
+ 
+-UNDOABLE_KINDS = ('BORROW', 'RENEW', 'RETURN', 'MARK_LOST', 'REPAIR')
++UNDOABLE_KINDS = ('BORROW', 'RENEW', 'RETURN', 'MARK_LOST', 'REPAIR',
++                  'REGISTER_COPY', 'REGISTER_STUDENT')
+ SNAPSHOT_VERSION = 1
+ LOAN_KINDS = ('BORROW', 'RENEW', 'RETURN', 'MARK_LOST')
+-COPY_KINDS = ('BORROW', 'RETURN', 'MARK_LOST', 'REPAIR')
+-STUDENT_KINDS = ('BORROW', 'RETURN', 'MARK_LOST')
++COPY_KINDS = ('BORROW', 'RETURN', 'MARK_LOST', 'REPAIR', 'REGISTER_COPY')
++STUDENT_KINDS = ('BORROW', 'RETURN', 'MARK_LOST', 'REGISTER_STUDENT')
++# Registrations are the two kinds whose restore is "archive the row", not "undo a loan".
++REGISTRATION_KINDS = ('REGISTER_COPY', 'REGISTER_STUDENT')
+ 
+ REASONS = {
+     'UNDO_NOT_REVERSIBLE': '撤销操作本身不可撤销。',
+@@ -241,6 +245,8 @@ def _blocking(target, relations, alias):
+ 
+ def _violations(kind, copy_id, student_id, loan_id, before, alias):
+     """Trial the restored state against snapshots and current rows."""
++    if kind in REGISTRATION_KINDS:
++        return _registration_restoration(kind, copy_id, student_id, alias)
+     if kind in ('RETURN', 'MARK_LOST'):
+         return _active_restoration(copy_id, student_id, loan_id, before, alias)
+     if kind == 'REPAIR':
+@@ -253,6 +259,17 @@ def _violations(kind, copy_id, student_id, loan_id, before, alias):
+     return []
+ 
+ 
++def _registration_restoration(kind, copy_id, student_id, alias):
++    """A registration may only be archived while no live loan points at the row."""
++    referenced = effective_references(alias=alias, **(
++        {'copy_id': copy_id} if kind == 'REGISTER_COPY' else {'student_id': student_id}))
++    if referenced:
++        resource = '实体册' if kind == 'REGISTER_COPY' else '学生资料'
++        return [dict(code='EFFECTIVE_REFERENCE',
++                     message=f'该{resource}仍有未撤销的借阅（含已归还、遗失），不能撤销建档；请先逐笔撤销相关借阅。')]
++    return []
++
++
+ def _restored_condition(before, copy_id, current):
+     """The copy condition the restore itself would leave behind."""
+     snapshot = (before or {}).get(f'COPY:{copy_id}') or {}
+diff --git a/history/views.py b/history/views.py
+index 88b8d3b..d80afb2 100644
+--- a/history/views.py
++++ b/history/views.py
+@@ -83,10 +83,13 @@ def resource_label(key, resources):
+         if not info:
+             return f'实体册 #{identifier}'
+         condition = CONDITION_LABELS.get(info.get('condition'), info.get('condition'))
+-        return f'实体册 {info.get("copy_code")} {info.get("title")}（{condition}）'
+-    if not info:
++        label = f'实体册 {info.get("copy_code")} {info.get("title")}（{condition}）'
++    elif not info:
+         return f'学生 #{identifier}'
+-    return f'学生 {info.get("class_name")} {info.get("student_no")} {info.get("name")}'
++    else:
++        label = f'学生 {info.get("class_name")} {info.get("student_no")} {info.get("name")}'
++    # Archived rows stay visible here, but must never read like a live record.
++    return label if info.get('is_effective') is not False else label + '（已失效）'
+ 
+ 
+ def preview_context(snapshot):
+@@ -139,6 +142,8 @@ RESTORE_NOTES = {
+     'RETURN': '恢复后：该借阅回到「在借」并重新占用名额；若原到期日已过，将立刻计入逾期并阻断新借。',
+     'MARK_LOST': '恢复后：该借阅回到「在借」并重新占用名额，实体册回到登记遗失前的册况；原遗失记录仍可查。',
+     'REPAIR': '恢复后：该实体册回到「破损」并停止借出；原修复记录仍可查。',
++    'REGISTER_COPY': '恢复后：该实体册回到「已失效」，书名与作者回到建档前的值（首次建档只置为失效）；册号、册况、原操作与经办人保留。',
++    'REGISTER_STUDENT': '恢复后：该学生资料回到「已失效」，姓名回到建档前的值（首次建档只置为失效）；班级与学号保留，原操作与经办人仍可查。',
+ }
+ 
+ 
+diff --git a/students/policies.py b/students/policies.py
+index ecc38c9..7b46ec7 100644
+--- a/students/policies.py
++++ b/students/policies.py
+@@ -1,9 +1,13 @@
+ """Student policies run exclusively inside the shared command/query boundaries."""
+ from library_core.commands import Mutation
+ from library_core.errors import DomainError, invalid
++from loans.references import effective_references
+ from .models import Student
+ 
+ FIELD_LIMITS = {'class_name': 64, 'student_no': 32, 'name': 100}
++ACK_FIELD = 'same_entity_ack'
++# The only field a re-registration may correct; the class+number key never moves.
++CORRECTABLE_FIELDS = ('name',)
+ PAGE_SIZE = 20
+ # One shared definition of the two-copy limit; undo previews reuse it read-only.
+ ACTIVE_LOAN_LIMIT = 2
+@@ -28,7 +32,9 @@ class RegisterStudent:
+ 
+     def apply(self, prepared, expected_versions, identity):
+         if expected_versions:
+-            raise invalid('新登记的资源版本必须为空对象。', field='expected_versions')
++            return self._reregister(prepared, expected_versions)
++        if prepared.pop('same_entity_ack', None):
++            raise invalid('首次登记不接受同一对象声明。', field='same_entity_ack')
+         # execute already owns the IMMEDIATE write lock, including this check.
+         if Student.objects.using('default').filter(
+                 class_name=prepared['class_name'], student_no=prepared['student_no']).exists():
+@@ -41,10 +47,50 @@ class RegisterStudent:
+             affected_ids={'copy_ids': [], 'student_ids': [student.pk], 'loan_ids': []},
+             versions={key: student.version}, message='学生登记成功。')
+ 
++    def _reregister(self, prepared, expected_versions):
++        """Re-activate the archived row of the same student; never insert a second one."""
++        if len(expected_versions) != 1:
++            raise invalid('重新登记必须且只能提供一个资源版本。', field='expected_versions')
++        key, _ = next(iter(expected_versions.items()))
++        prefix, _, identifier = key.partition(':')
++        if (prefix != 'STUDENT' or not identifier.isascii()
++                or not identifier.isdecimal() or len(identifier) > 19):
++            raise invalid('重新登记必须提供该学生的 STUDENT 版本。', field='expected_versions')
++        if not prepared.get(ACK_FIELD):
++            raise invalid('重新登记必须先声明登记的是同一名学生。', field=ACK_FIELD)
++        student = Student.objects.using('default').filter(pk=int(identifier)).first()
++        if student is None:
++            raise DomainError('NOT_FOUND', '学生资料不存在，无法重新登记。', status=404)
++        if (student.class_name, student.student_no) != (prepared['class_name'], prepared['student_no']):
++            raise invalid('班级或学号与要重新登记的学生不一致。', field='student_no')
++        if expected_versions[key] != student.version:
++            raise DomainError('STALE_VERSION', '资料已变化，请刷新并重新确认。', status=409)
++        if student.is_effective:
++            raise DomainError('INVALID_INPUT', '该学生资料仍然有效，无需重新登记。', status=409)
++        if effective_references(student_id=student.pk):
++            raise DomainError('DEPENDENCY_EXISTS', '该学生仍有未撤销的借阅记录（含已归还、遗失），请先逐笔撤销后再重新登记。',
++                              status=409)
++        before, after, changed = {}, {}, {}
++        for field in CORRECTABLE_FIELDS:
++            if getattr(student, field) != prepared[field]:
++                before[field] = getattr(student, field)
++                after[field] = prepared[field]
++                changed[field] = prepared[field]
++        before['is_effective'] = student.is_effective
++        after['is_effective'] = True
++        for field, value in changed.items():
++            setattr(student, field, value)
++        student.is_effective = True
++        student.version += 1
++        student.save(using='default', update_fields=[*changed, 'is_effective', 'version'])
++        return Mutation(before_fields={key: before}, after_fields={key: after},
++                        resources=(('STUDENT', student.pk),),
++                        affected_ids={'copy_ids': [], 'student_ids': [student.pk], 'loan_ids': []},
++                        versions={key: student.version}, message='学生重新登记成功。')
+ 
+ 
+ def registration(payload):
+-    if set(payload) != set(FIELD_LIMITS):
++    if set(payload) - (set(FIELD_LIMITS) | {ACK_FIELD}) or not set(FIELD_LIMITS) <= set(payload):
+         raise invalid('登记必须提供班级、学号和姓名。')
+     prepared, errors = {}, {}
+     for field in FIELD_LIMITS:
+@@ -52,8 +98,13 @@ def registration(payload):
+             prepared[field] = text_field(payload[field], field, required=True)
+         except DomainError as error:
+             errors.update(error.field_errors)
++    acknowledgement = payload.get(ACK_FIELD, False)
++    if type(acknowledgement) is not bool:
++        errors[ACK_FIELD] = ['同一对象声明只能是布尔值。']
+     if errors:
+         raise DomainError('INVALID_INPUT', '请检查登记资料。', field_errors=errors)
++    if acknowledgement:
++        prepared[ACK_FIELD] = True
+     return prepared
+ 
+ 
+diff --git a/students/tests/test_services.py b/students/tests/test_services.py
+index 53c7cc8..034fee0 100644
+--- a/students/tests/test_services.py
++++ b/students/tests/test_services.py
+@@ -85,7 +85,8 @@ class StudentServicesTests(TransactionTestCase):
+             self.assertEqual(error.exception.code, 'IDEMPOTENCY_CONFLICT')
+         with self.assertRaises(DomainError) as error:
+             execute('REGISTER_STUDENT', self.payload, replace(self.context, request_id=str(uuid4()), expected_versions={'STUDENT:1': 1}))
+-        self.assertEqual(error.exception.status, 400)
++        self.assertEqual((error.exception.status, list(error.exception.field_errors)),
++                         (400, ['same_entity_ack']))
+         self.assertEqual(self.counts(), (1, 1, 1, 1))
+ 
+     def test_direct_identity_rejected(self):
+diff --git a/students/views.py b/students/views.py
+index c5b6d90..e434d10 100644
+--- a/students/views.py
++++ b/students/views.py
+@@ -34,7 +34,8 @@ def _failure(request, form, error):
+         return _retry_response(request, error)
+     for field, messages in error.field_errors.items():
+         form.add_error(field if field in form.fields else None, messages)
+-    return render(request, 'students/students.html', {'form': form, 'error': error}, status=error.status)
++    return render(request, 'students/students.html', {'form': form, 'error': error,
++                  'acknowledgement': request.POST.get('same_entity_ack')}, status=error.status)
+ 
+ 
+ def _retry_response(request, error):
+@@ -94,17 +95,29 @@ def _post_students(request):
+         form.is_valid()
+         domain = DomainError(error.code, error.message, status=400, field_errors=error.field_errors)
+         return _failure(request, form, domain)
+-    allowed = {'csrfmiddlewaretoken', 'operator_id', 'class_name', 'student_no', 'name', 'request_id', 'expected_versions'}
++    allowed = {'csrfmiddlewaretoken', 'operator_id', 'class_name', 'student_no', 'name', 'request_id',
++               'expected_versions', 'same_entity_ack'}
+     if set(request.POST) - allowed or any(len(request.POST.getlist(key)) != 1 for key in request.POST):
+         form.is_valid()
+         return _failure(request, form, invalid('登记字段未知或重复。'))
++    # The declaration is HTML-only: absent means "not a re-registration".
++    acknowledgement = request.POST.get('same_entity_ack')
++    if acknowledgement not in (None, 'true'):
++        form.is_valid()
++        return _failure(request, form, invalid('同一对象声明取值无效。', field='same_entity_ack'))
+     if not form.is_valid():
+-        return render(request, 'students/students.html', {'form': form}, status=400)
++        # Keep the declaration on the field-error page: without it the corrected
++        # resubmit would look like a first registration and be rejected.
++        return render(request, 'students/students.html',
++                      {'form': form, 'acknowledgement': acknowledgement}, status=400)
+     try:
+         context = build_operator_context(request, request_id=form.cleaned_data['request_id'],
+                                          expected_versions=form.cleaned_data['expected_versions'])
+-        result = execute('REGISTER_STUDENT', {field: form.cleaned_data[field]
+-                         for field in ('class_name', 'student_no', 'name')}, context)
++        payload = {field: form.cleaned_data[field]
++                   for field in ('class_name', 'student_no', 'name')}
++        if acknowledgement == 'true':
++            payload['same_entity_ack'] = True
++        result = execute('REGISTER_STUDENT', payload, context)
+     except (AuthenticationRequired, OperatorRequired) as error:
+         return _failure(request, form, DomainError(error.code, error.message, field_errors=error.field_errors))
+     except DomainError as error:
+diff --git a/templates/base.html b/templates/base.html
+index db483bb..d8e9784 100644
+--- a/templates/base.html
++++ b/templates/base.html
+@@ -8,7 +8,7 @@
+ </head>
+ <body>
+   <header><a href="{% url 'home' %}">班级图书角</a></header>
+-  {% if user.is_authenticated %}<nav><a href="{% url 'history' %}">借阅历史</a></nav>{% endif %}
++  {% if user.is_authenticated %}<nav><a href="{% url 'history' %}">借阅历史</a> · <a href="{% url 'registrations' %}">纠错重登</a></nav>{% endif %}
+   <main>{% block content %}{% endblock %}</main>
+ </body>
+ </html>
+diff --git a/templates/catalog/copies.html b/templates/catalog/copies.html
+index a251f23..49b3d8f 100644
+--- a/templates/catalog/copies.html
++++ b/templates/catalog/copies.html
+@@ -12,6 +12,7 @@
+     {% csrf_token %}
+     {{ form.request_id }}{{ form.expected_versions }}
+     {{ form.request_id.errors }}{{ form.expected_versions.errors }}
++    {% if acknowledgement == 'true' %}<input type="hidden" name="same_entity_ack" value="true">{% endif %}
+     {{ form.copy_code.as_field_group }}
+     {{ form.title.as_field_group }}
+     {{ form.author.as_field_group }}
+diff --git a/templates/students/students.html b/templates/students/students.html
+index 6f2a70f..8643ac4 100644
+--- a/templates/students/students.html
++++ b/templates/students/students.html
+@@ -12,6 +12,7 @@
+     {% csrf_token %}
+     {{ form.request_id }}{{ form.expected_versions }}
+     {{ form.request_id.errors }}{{ form.expected_versions.errors }}
++    {% if acknowledgement == 'true' %}<input type="hidden" name="same_entity_ack" value="true">{% endif %}
+     {{ form.class_name.as_field_group }}
+     {{ form.student_no.as_field_group }}
+     {{ form.name.as_field_group }}
+diff --git a/catalog/registrations.py b/catalog/registrations.py
+new file mode 100644
+index 0000000..21c008f
+--- /dev/null
++++ b/catalog/registrations.py
+@@ -0,0 +1,48 @@
++"""Read-only lookup of one archived registration, keyed by its business key.
++
++Archived rows are invisible in the ordinary listing queries; this is the only
++protected read that returns them, so a correction can address the original row
++instead of inventing a second one under the same business key.
++"""
++from library_core.errors import invalid
++from loans.references import effective_references
++from students.models import Student
++from students.policies import text_field as student_text_field
++from .models import BookCopy
++from .validation import text_field as copy_text_field
++
++
++def _result(instant, resource_type, identifier, record, is_effective, versions, referenced):
++    return {'as_of': instant.isoformat(), 'resource_type': resource_type,
++            'existing_id': identifier, 'existing_record': record,
++            'is_effective': is_effective, 'versions': versions,
++            'can_reregister': bool(record) and not is_effective and not referenced}
++
++
++def registration_preview(filters, account, instant, today):
++    resource_type = filters.get('resource_type')
++    if resource_type == 'COPY':
++        if set(filters) != {'resource_type', 'copy_code'}:
++            raise invalid('册号预览仅接受 resource_type 与 copy_code。')
++        copy = BookCopy.objects.using('read').filter(
++            copy_code=copy_text_field(filters['copy_code'], 'copy_code')).first()
++        if copy is None:
++            return _result(instant, 'COPY', None, None, None, {}, False)
++        record = dict(copy_id=copy.pk, copy_code=copy.copy_code, title=copy.title, author=copy.author)
++        return _result(instant, 'COPY', copy.pk, record, copy.is_effective,
++                       {f'COPY:{copy.pk}': copy.version},
++                       effective_references(copy_id=copy.pk, alias='read'))
++    if resource_type == 'STUDENT':
++        if set(filters) != {'resource_type', 'class_name', 'student_no'}:
++            raise invalid('学生预览仅接受 resource_type、班级和学号。')
++        student = Student.objects.using('read').filter(
++            class_name=student_text_field(filters['class_name'], 'class_name', required=True),
++            student_no=student_text_field(filters['student_no'], 'student_no', required=True)).first()
++        if student is None:
++            return _result(instant, 'STUDENT', None, None, None, {}, False)
++        record = dict(student_id=student.pk, class_name=student.class_name,
++                      student_no=student.student_no, name=student.name)
++        return _result(instant, 'STUDENT', student.pk, record, student.is_effective,
++                       {f'STUDENT:{student.pk}': student.version},
++                       effective_references(student_id=student.pk, alias='read'))
++    raise invalid('请选择按册号（COPY）或按班级和学号（STUDENT）预览。')
+diff --git a/catalog/tests/test_registration_concurrency.py b/catalog/tests/test_registration_concurrency.py
+new file mode 100644
+index 0000000..140e72f
+--- /dev/null
++++ b/catalog/tests/test_registration_concurrency.py
+@@ -0,0 +1,141 @@
++"""AC-3.4.6: two independent connections re-register the same archived copy.
++
++Mirrors ``catalog/tests/test_concurrency.py``: two real connections on the file
++database, one barrier, and the product commands only.
++"""
++from datetime import date, datetime, time, timezone
++import json
++import threading
++from pathlib import Path
++from unittest.mock import patch
++from uuid import uuid4
++
++from django.contrib.auth import get_user_model
++from django.db import connections
++from django.test import TransactionTestCase
++
++from accounts.models import Operator
++from accounts.operator_context import OperatorContext
++from catalog.models import BookCopy
++from library_core.commands import execute
++from library_core.errors import DomainError
++from library_core.models import Operation, OperationResource, RequestReceipt, UndoRecord
++
++
++def instant(day):
++    return datetime.combine(day, time(3), tzinfo=timezone.utc)
++
++
++class RegistrationConcurrencyTests(TransactionTestCase):
++    databases = {'default', 'read'}
++
++    def setUp(self):
++        self.assertTrue(Path(connections['default'].settings_dict['NAME']).is_file())
++        self.account = get_user_model().objects.create_user('registration-concurrency')
++        self.operator = Operator.objects.create(name='并发重登管理员', student_no='009')
++        self.context = OperatorContext(self.account, self.operator.pk, str(uuid4()), {})
++        registered = self.command('REGISTER_COPY',
++                                  {'copy_code': '007', 'title': '旧书名', 'author': '旧作者'})
++        copy = BookCopy.objects.get()
++        self.command('UNDO', {'target_operation_id': registered['operation_id'], 'reason': '录错'},
++                     {f'COPY:{copy.pk}': 1}, day=date(2026, 12, 2),
++                     request_id=str(uuid4()))
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version), (False, 2))
++        self.copy = copy
++        self.versions = {f'COPY:{copy.pk}': 2}
++        self.payload = {'copy_code': '007', 'title': '新书名', 'author': '新作者',
++                        'same_entity_ack': True}
++
++    def command(self, name, payload, versions=None, day=date(2026, 12, 1), request_id=None):
++        context = OperatorContext(self.account, self.operator.pk, request_id or str(uuid4()),
++                                  versions or {})
++        with patch('library_core.commands.server_now', return_value=instant(day)):
++            return execute(name, payload, context)
++
++    def counts(self):
++        return dict(zip(['copies', 'operations', 'resources', 'receipts', 'undos'], (
++            model.objects.count() for model in (
++                BookCopy, Operation, OperationResource, RequestReceipt, UndoRecord))))
++
++    def race(self, same_request_id):
++        barrier = threading.Barrier(2)
++        responses, failures, connection_ids = [], [], []
++        shared = str(uuid4())
++        request_ids = [shared, shared if same_request_id else str(uuid4())]
++
++        def submit(index):
++            try:
++                connections['default'].ensure_connection()
++                connection_ids.append(id(connections['default'].connection))
++                barrier.wait(5)
++                try:
++                    result = self.command('REGISTER_COPY', self.payload,
++                                          self.versions, day=date(2026, 12, 3),
++                                          request_id=request_ids[index])
++                    responses.append({'request_id': request_ids[index], 'status': 303,
++                                      'result': result})
++                except DomainError as error:
++                    responses.append({'request_id': request_ids[index], 'status': error.status,
++                                      'error': error.as_dict()})
++            except Exception as error:
++                failures.append(error)
++            finally:
++                connections.close_all()
++
++        threads = [threading.Thread(target=submit, args=(index,)) for index in range(2)]
++        for thread in threads:
++            thread.start()
++        for thread in threads:
++            thread.join(15)
++            self.assertFalse(thread.is_alive())
++        self.assertFalse(failures)
++        self.assertEqual(len(set(connection_ids)), 2)
++        return responses
++
++    def test_same_archived_version_different_request_ids_reactivates_exactly_once(self):
++        responses = self.race(False)
++        self.assertEqual([response['status'] for response in responses].count(303), 1, responses)
++        loser = next(response for response in responses if 'error' in response)
++        self.assertIn(loser['error']['code'], ('STALE_VERSION', 'BUSY'))
++        self.copy.refresh_from_db()
++        self.assertEqual((self.copy.is_effective, self.copy.version, self.copy.title,
++                          self.copy.author), (True, 3, '新书名', '新作者'))
++        self.assertEqual(BookCopy.objects.count(), 1)
++        self.assertEqual(BookCopy.objects.filter(is_effective=True).count(), 1)
++        self.assertEqual(Operation.objects.filter(kind='REGISTER_COPY').count(), 2)
++        self.assertEqual(Operation.objects.filter(kind='UNDO').count(), 1)
++        self.assertEqual(UndoRecord.objects.count(), 1)
++        self.assertEqual(self.counts(),
++                         dict(copies=1, operations=3, resources=3, receipts=3, undos=1))
++
++        # The winning request id returns its original receipt, not a new write.
++        winner = next(response for response in responses if 'result' in response)
++        replay = self.command('REGISTER_COPY', self.payload, self.versions,
++                              day=date(2026, 12, 9), request_id=winner['request_id'])
++        self.assertEqual(replay, winner['result'])
++        self.assertEqual(self.counts(),
++                         dict(copies=1, operations=3, resources=3, receipts=3, undos=1))
++        print('REGISTRATION_CONCURRENCY ' + json.dumps({
++            'same_request_id': False, 'clock': instant(date(2026, 12, 3)).isoformat(),
++            'input': self.payload, 'expected_versions': self.versions,
++            'responses': responses, 'final_counts': self.counts(),
++            'copy_version': self.copy.version, 'independent_connections': 2},
++            ensure_ascii=False))
++
++    def test_same_request_id_returns_one_receipt_and_one_effective_row(self):
++        responses = self.race(True)
++        self.assertEqual([response['status'] for response in responses], [303, 303], responses)
++        self.assertEqual(responses[0]['result'], responses[1]['result'])
++        self.copy.refresh_from_db()
++        self.assertEqual((self.copy.is_effective, self.copy.version), (True, 3))
++        self.assertEqual(BookCopy.objects.count(), 1)
++        self.assertEqual(Operation.objects.filter(kind='REGISTER_COPY').count(), 2)
++        self.assertEqual(self.counts(),
++                         dict(copies=1, operations=3, resources=3, receipts=3, undos=1))
++        print('REGISTRATION_CONCURRENCY ' + json.dumps({
++            'same_request_id': True, 'clock': instant(date(2026, 12, 3)).isoformat(),
++            'input': self.payload, 'expected_versions': self.versions,
++            'responses': responses,
++            'final_counts': self.counts(), 'copy_version': 3,
++            'independent_connections': 2}, ensure_ascii=False))
+diff --git a/catalog/tests/test_registration_correction.py b/catalog/tests/test_registration_correction.py
+new file mode 100644
+index 0000000..5efba73
+--- /dev/null
++++ b/catalog/tests/test_registration_correction.py
+@@ -0,0 +1,616 @@
++"""Story 3.4: preview of an archived registration, and re-registering that entity.
++
++State is built with the real REGISTER_*/UNDO commands. Only "a live loan with no
++operation behind it" is created directly, because no command can produce it.
++"""
++from datetime import date, datetime, time, timedelta, timezone
++from unittest.mock import patch
++from uuid import uuid4
++
++from django.contrib.auth import get_user_model
++from django.contrib.sessions.models import Session
++from django.test import Client, TransactionTestCase
++from django.utils import timezone as django_timezone
++
++from accounts.models import Operator
++from accounts.operator_context import OperatorContext
++from accounts.tests.test_auth import FormParser
++from catalog.models import BookCopy
++from library_core.commands import execute
++from library_core.errors import DomainError
++from library_core.models import Operation, OperationResource, RequestReceipt, UndoRecord
++from library_core.queries import query
++from library_core.serialization import loads_object
++from loans.models import Loan
++from students.models import Student
++
++
++def instant(day):
++    """The UTC instant whose Beijing business date is ``day``."""
++    return datetime.combine(day, time(3), tzinfo=timezone.utc)
++
++
++class CorrectionFixture:
++    databases = {'default', 'read'}
++
++    def setUp(self):
++        self.account = get_user_model().objects.create_user('correction-shared')
++        self.operator = Operator.objects.create(name='纠错管理员', student_no='009')
++        self.second_operator = Operator.objects.create(name='另一位管理员', student_no='010')
++
++    # ---------------------------------------------------------------- commands
++    def command(self, name, payload, versions=None, day=date(2026, 12, 1), request_id=None):
++        context = OperatorContext(self.account, self.operator.pk, request_id or str(uuid4()),
++                                  versions or {})
++        with patch('library_core.commands.server_now', return_value=instant(day)):
++            return execute(name, payload, context)
++
++    def copy_versions(self, copy_id):
++        return {f'COPY:{copy_id}': BookCopy.objects.get(pk=copy_id).version}
++
++    def student_versions(self, student_id):
++        return {f'STUDENT:{student_id}': Student.objects.get(pk=student_id).version}
++
++    def register_copy(self, code='007', title='旧书名', author='旧作者', day=date(2026, 12, 1)):
++        return self.command('REGISTER_COPY',
++                            {'copy_code': code, 'title': title, 'author': author}, {}, day)
++
++    def register_student(self, no='007', name='旧姓名', class_name='一班', day=date(2026, 12, 1)):
++        return self.command('REGISTER_STUDENT',
++                            {'class_name': class_name, 'student_no': no, 'name': name}, {}, day)
++
++    def undo(self, target_id, versions, day=date(2026, 12, 3)):
++        return self.command('UNDO', {'target_operation_id': target_id, 'reason': '录错'},
++                            versions, day)
++
++    def archived_copy(self, code='007'):
++        """A registered copy whose registration has been undone (archive state)."""
++        operation = self.register_copy(code=code)['operation_id']
++        copy = BookCopy.objects.get(copy_code=code)
++        self.undo(operation, self.copy_versions(copy.pk))
++        copy.refresh_from_db()
++        return copy
++
++    def archived_student(self, no='007', class_name='一班'):
++        operation = self.register_student(no=no, class_name=class_name)['operation_id']
++        student = Student.objects.get(class_name=class_name, student_no=no)
++        self.undo(operation, self.student_versions(student.pk))
++        student.refresh_from_db()
++        return student
++
++    def reregister_copy(self, copy, **changes):
++        payload = {'copy_code': copy.copy_code, 'title': '新书名', 'author': '新作者',
++                   'same_entity_ack': True, **changes}
++        return self.command('REGISTER_COPY', payload, self.copy_versions(copy.pk))
++
++    def reregister_student(self, student, **changes):
++        payload = {'class_name': student.class_name, 'student_no': student.student_no,
++                   'name': '新姓名', 'same_entity_ack': True, **changes}
++        return self.command('REGISTER_STUDENT', payload, self.student_versions(student.pk))
++
++    # ----------------------------------------------------------------- queries
++    def preview(self, **filters):
++        return query('registration_preview', filters, self.account)
++
++    def state(self):
++        return tuple(list(model.objects.order_by('pk').values()) for model in (
++            BookCopy, Student, Loan, Operation, OperationResource, RequestReceipt, UndoRecord))
++
++
++class RegistrationPreviewTests(CorrectionFixture, TransactionTestCase):
++    def test_copy_preview_reports_new_live_archived_and_referenced(self):
++        new = self.preview(resource_type='COPY', copy_code='999')
++        self.assertEqual(set(new), {'as_of', 'resource_type', 'existing_id', 'existing_record',
++                                    'is_effective', 'versions', 'can_reregister'})
++        self.assertEqual((new['existing_id'], new['existing_record'], new['is_effective'],
++                          new['versions'], new['can_reregister']),
++                         (None, None, None, {}, False))
++        self.assertTrue(new['as_of'].endswith('+00:00'))
++
++        operation = self.register_copy()['operation_id']
++        copy = BookCopy.objects.get()
++        live = self.preview(resource_type='COPY', copy_code=' 007 ')
++        self.assertEqual((live['existing_id'], live['is_effective'], live['can_reregister']),
++                         (copy.pk, True, False))
++        self.assertEqual(live['existing_record'],
++                         dict(copy_id=copy.pk, copy_code='007', title='旧书名', author='旧作者'))
++        self.assertEqual(live['versions'], {f'COPY:{copy.pk}': 1})
++
++        self.undo(operation, self.copy_versions(copy.pk))
++        archived = self.preview(resource_type='COPY', copy_code='007')
++        self.assertEqual((archived['existing_id'], archived['is_effective'],
++                          archived['can_reregister']), (copy.pk, False, True))
++        self.assertEqual(archived['versions'], {f'COPY:{copy.pk}': 2})
++        self.assertEqual(archived['existing_record']['author'], '旧作者')
++
++        student = Student.objects.create(class_name='一班', student_no='008', name='林')
++        loan = Loan.objects.create(copy=copy, student=student, borrowed_on=date(2026, 12, 1),
++                                   due_on=date(2026, 12, 15), status='RETURNED',
++                                   ended_at=instant(date(2026, 12, 3)), return_condition='GOOD')
++        referenced = self.preview(resource_type='COPY', copy_code='007')
++        self.assertEqual((referenced['existing_id'], referenced['is_effective'],
++                          referenced['can_reregister']), (copy.pk, False, False))
++        loan.status, loan.ended_at, loan.return_condition = 'VOIDED', None, None
++        loan.save()
++        self.assertTrue(self.preview(resource_type='COPY', copy_code='007')['can_reregister'])
++
++    def test_student_preview_reports_new_live_archived_and_referenced(self):
++        new = self.preview(resource_type='STUDENT', class_name='一班', student_no='007')
++        self.assertEqual((new['existing_id'], new['existing_record'], new['is_effective'],
++                          new['versions'], new['can_reregister']), (None, None, None, {}, False))
++
++        operation = self.register_student()['operation_id']
++        student = Student.objects.get()
++        live = self.preview(resource_type='STUDENT', class_name='一班', student_no='007')
++        self.assertEqual((live['existing_id'], live['is_effective'], live['can_reregister']),
++                         (student.pk, True, False))
++        self.assertEqual(live['existing_record'],
++                         dict(student_id=student.pk, class_name='一班', student_no='007',
++                              name='旧姓名'))
++        self.assertEqual(live['versions'], {f'STUDENT:{student.pk}': 1})
++
++        self.undo(operation, self.student_versions(student.pk))
++        archived = self.preview(resource_type='STUDENT', class_name='一班', student_no='007')
++        self.assertEqual((archived['existing_id'], archived['is_effective'],
++                          archived['can_reregister']), (student.pk, False, True))
++
++        Loan.objects.create(copy=BookCopy.objects.create(copy_code='700', title='书', author='人'),
++                            student=student, borrowed_on=date(2026, 12, 1),
++                            due_on=date(2026, 12, 15))
++        self.assertFalse(self.preview(resource_type='STUDENT', class_name='一班',
++                                      student_no='007')['can_reregister'])
++
++    def test_preview_validates_every_filter_shape_without_writing(self):
++        before = self.state()
++        for filters in ({}, {'resource_type': 'COPY'}, {'copy_code': '007'},
++                        {'resource_type': 'COPY', 'copy_code': ''},
++                        {'resource_type': 'COPY', 'copy_code': ' '},
++                        {'resource_type': 'COPY', 'copy_code': '007', 'class_name': '一班'},
++                        {'resource_type': 'COPY', 'copy_code': 7},
++                        {'resource_type': 'COPY', 'copy_code': 'x' * 65},
++                        {'resource_type': 'STUDENT', 'class_name': '一班'},
++                        {'resource_type': 'STUDENT', 'class_name': '', 'student_no': '007'},
++                        {'resource_type': 'STUDENT', 'class_name': '一班', 'student_no': ''},
++                        {'resource_type': 'STUDENT', 'class_name': '一班', 'student_no': '007',
++                         'name': '林'},
++                        {'resource_type': 'STUDENT', 'class_name': '一班', 'student_no': 7},
++                        {'resource_type': 'LOAN', 'copy_code': '007'}):
++            with self.subTest(filters=filters), self.assertRaises(DomainError) as caught:
++                self.preview(**filters)
++            self.assertEqual((caught.exception.code, caught.exception.status),
++                             ('INVALID_INPUT', 400))
++        self.assertEqual(self.state(), before)
++
++
++class CopyReregistrationTests(CorrectionFixture, TransactionTestCase):
++    def test_reregistration_reactivates_the_original_row_and_audits_the_change(self):
++        copy = self.archived_copy()
++        original_id = copy.pk
++        result = self.reregister_copy(copy)
++        self.assertEqual(result['message'], '实体册重新登记成功。')
++        self.assertEqual(result['affected_ids'],
++                         {'copy_ids': [original_id], 'student_ids': [], 'loan_ids': []})
++        self.assertEqual(result['versions'], {f'COPY:{original_id}': 3})
++        copy.refresh_from_db()
++        self.assertEqual((copy.pk, copy.is_effective, copy.version, copy.condition,
++                          copy.copy_code, copy.title, copy.author),
++                         (original_id, True, 3, 'GOOD', '007', '新书名', '新作者'))
++        self.assertEqual(BookCopy.objects.count(), 1)
++
++        operation = Operation.objects.get(pk=result['operation_id'])
++        self.assertEqual(operation.kind, 'REGISTER_COPY')
++        self.assertEqual(loads_object(operation.input),
++                         {'copy_code': '007', 'title': '新书名', 'author': '新作者',
++                          'same_entity_ack': True})
++        self.assertEqual(loads_object(operation.before_fields),
++                         {f'COPY:{original_id}': {'title': '旧书名', 'author': '旧作者',
++                                                  'is_effective': False}})
++        self.assertEqual(loads_object(operation.after_fields),
++                         {f'COPY:{original_id}': {'title': '新书名', 'author': '新作者',
++                                                  'is_effective': True}})
++        self.assertEqual(list(OperationResource.objects.filter(operation=operation)
++                              .values_list('resource_type', 'resource_id')),
++                         [('COPY', original_id)])
++        self.assertEqual(query('copies', {}, self.account)['items'][0]['copy_id'], original_id)
++
++    def test_only_the_changed_fields_enter_the_snapshots(self):
++        copy = self.archived_copy()
++        result = self.reregister_copy(copy, title='旧书名', author='新作者')
++        operation = Operation.objects.get(pk=result['operation_id'])
++        self.assertEqual(loads_object(operation.before_fields),
++                         {f'COPY:{copy.pk}': {'author': '旧作者', 'is_effective': False}})
++        self.assertEqual(loads_object(operation.after_fields),
++                         {f'COPY:{copy.pk}': {'author': '新作者', 'is_effective': True}})
++        copy.refresh_from_db()
++        self.assertEqual((copy.title, copy.author), ('旧书名', '新作者'))
++
++    def test_rejections_never_write_and_never_reuse_the_id_for_another_key(self):
++        copy = self.archived_copy()
++        versions = self.copy_versions(copy.pk)
++        base = {'copy_code': '007', 'title': '新书名', 'author': '新作者'}
++        before = self.state()
++        for payload, expected_versions, code, status, field in [
++                (dict(base), versions, 'INVALID_INPUT', 400, 'same_entity_ack'),
++                (dict(base, same_entity_ack=False), versions, 'INVALID_INPUT', 400, 'same_entity_ack'),
++                (dict(base, same_entity_ack='true'), versions, 'INVALID_INPUT', 400, 'same_entity_ack'),
++                (dict(base, same_entity_ack=1), versions, 'INVALID_INPUT', 400, 'same_entity_ack'),
++                (dict(base, same_entity_ack=True), {f'COPY:{copy.pk}': 1}, 'STALE_VERSION', 409, None),
++                (dict(base, same_entity_ack=True), {'COPY:999999': 1}, 'NOT_FOUND', 404, None),
++                (dict(base, same_entity_ack=True), {'COPY:1': 1, 'STUDENT:1': 1},
++                 'INVALID_INPUT', 400, 'expected_versions'),
++                (dict(base, same_entity_ack=True), {'LOAN:1': 1}, 'INVALID_INPUT', 400,
++                 'expected_versions'),
++                (dict(base, copy_code='008', same_entity_ack=True), versions, 'INVALID_INPUT', 400,
++                 'copy_code')]:
++            with self.subTest(payload=payload, versions=expected_versions):
++                with self.assertRaises(DomainError) as caught:
++                    self.command('REGISTER_COPY', payload, expected_versions)
++                self.assertEqual((caught.exception.code, caught.exception.status), (code, status))
++                if field:
++                    self.assertIn(field, caught.exception.field_errors)
++                self.assertEqual(self.state(), before)
++        self.assertEqual(BookCopy.objects.count(), 1)
++        self.assertFalse(BookCopy.objects.get().is_effective)
++
++    def test_a_still_effective_row_and_a_live_reference_are_both_refused(self):
++        self.register_copy()
++        effective = BookCopy.objects.get()
++        with self.assertRaises(DomainError) as caught:
++            self.reregister_copy(effective)
++        self.assertEqual((caught.exception.code, caught.exception.status), ('INVALID_INPUT', 409))
++        self.assertIn('仍然有效', caught.exception.message)
++
++        archived = self.archived_copy(code='008')
++        student = Student.objects.create(class_name='一班', student_no='008', name='林')
++        Loan.objects.create(copy=archived, student=student, borrowed_on=date(2026, 12, 1),
++                            due_on=date(2026, 12, 15), status='RETURNED',
++                            ended_at=instant(date(2026, 12, 3)), return_condition='GOOD')
++        before = self.state()
++        with self.assertRaises(DomainError) as caught:
++            self.reregister_copy(archived)
++        self.assertEqual((caught.exception.code, caught.exception.status),
++                         ('DEPENDENCY_EXISTS', 409))
++        self.assertIn('未撤销的借阅', caught.exception.message)
++        self.assertEqual(self.state(), before)
++        archived.refresh_from_db()
++        self.assertEqual((archived.is_effective, archived.title, archived.author),
++                         (False, '旧书名', '旧作者'))
++
++    def test_first_registration_accepts_absence_and_rejects_the_declaration(self):
++        with self.assertRaises(DomainError) as caught:
++            self.command('REGISTER_COPY',
++                         {'copy_code': '007', 'title': '书', 'author': '人',
++                          'same_entity_ack': True}, {})
++        self.assertEqual((caught.exception.code, caught.exception.status), ('INVALID_INPUT', 400))
++        self.assertIn('same_entity_ack', caught.exception.field_errors)
++        self.assertIn('首次登记不接受同一对象声明', caught.exception.field_errors['same_entity_ack'][0])
++        self.assertFalse(BookCopy.objects.exists())
++        for payload in ({'copy_code': '007', 'title': '书', 'author': '人'},
++                        {'copy_code': '007', 'title': '书', 'author': '人', 'same_entity_ack': False}):
++            with self.subTest(payload=payload):
++                BookCopy.objects.all().delete()
++                result = self.command('REGISTER_COPY', payload, {}, request_id=str(uuid4()))
++                self.assertEqual(result['message'], '实体册登记成功。')
++                self.assertEqual(BookCopy.objects.get().copy_code, '007')
++
++    def test_write_point_faults_roll_the_reregistration_back(self):
++        copy = self.archived_copy()
++        versions = self.copy_versions(copy.pk)
++        payload = {'copy_code': '007', 'title': '新书名', 'author': '新作者',
++                   'same_entity_ack': True}
++        before = self.state()
++        for target in ['library_core.commands.Operation.objects',
++                       'library_core.commands.OperationResource.objects',
++                       'library_core.commands.RequestReceipt.objects']:
++            with self.subTest(target=target), patch(target) as manager:
++                if target.endswith('RequestReceipt.objects'):
++                    manager.using.return_value.filter.return_value.first.return_value = None
++                manager.using.return_value.create.side_effect = RuntimeError('injected')
++                manager.using.return_value.bulk_create.side_effect = RuntimeError('injected')
++                with self.assertLogs('library_core.commands', level='ERROR'):
++                    with self.assertRaises(DomainError) as caught:
++                        self.command('REGISTER_COPY', payload, versions)
++                self.assertEqual(caught.exception.code, 'INTERNAL_ERROR')
++            self.assertEqual(self.state(), before)
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version, copy.title, copy.author),
++                         (False, 2, '旧书名', '旧作者'))
++        # The same archived version still works once the fault is gone.
++        self.assertEqual(self.reregister_copy(copy)['versions'], {f'COPY:{copy.pk}': 3})
++
++
++class StudentReregistrationTests(CorrectionFixture, TransactionTestCase):
++    def test_reregistration_keeps_class_and_number_and_leaves_the_other_class_alone(self):
++        other = Student.objects.create(class_name='二班', student_no='007', name='二班同学')
++        student = self.archived_student()
++        original_id = student.pk
++        result = self.reregister_student(student, name='新姓名')
++        self.assertEqual(result['message'], '学生重新登记成功。')
++        self.assertEqual(result['versions'], {f'STUDENT:{original_id}': 3})
++        student.refresh_from_db()
++        self.assertEqual((student.pk, student.class_name, student.student_no, student.name,
++                          student.is_effective, student.version),
++                         (original_id, '一班', '007', '新姓名', True, 3))
++        other.refresh_from_db()
++        self.assertEqual((other.name, other.is_effective, other.version), ('二班同学', True, 1))
++        self.assertEqual(Student.objects.count(), 2)
++        operation = Operation.objects.get(pk=result['operation_id'])
++        self.assertEqual(loads_object(operation.before_fields),
++                         {f'STUDENT:{original_id}': {'name': '旧姓名', 'is_effective': False}})
++        self.assertEqual(loads_object(operation.after_fields),
++                         {f'STUDENT:{original_id}': {'name': '新姓名', 'is_effective': True}})
++        # The old name survives in the immutable registration history.
++        history = query('history', {'class_name': '一班', 'student_no': '007'}, self.account)
++        names = [item['after_fields'].get(f'STUDENT:{original_id}', {}).get('name')
++                 for item in history['items']]
++        self.assertIn('旧姓名', names)
++        self.assertIn('新姓名', names)
++
++    def test_student_rejections_and_first_registration_rules(self):
++        student = self.archived_student()
++        versions = self.student_versions(student.pk)
++        base = {'class_name': '一班', 'student_no': '007', 'name': '新姓名'}
++        before = self.state()
++        for payload, expected_versions, code, status, field in [
++                (dict(base), versions, 'INVALID_INPUT', 400, 'same_entity_ack'),
++                (dict(base, same_entity_ack=False), versions, 'INVALID_INPUT', 400,
++                 'same_entity_ack'),
++                (dict(base, same_entity_ack=True), {f'STUDENT:{student.pk}': 1},
++                 'STALE_VERSION', 409, None),
++                (dict(base, student_no='008', same_entity_ack=True), versions, 'INVALID_INPUT',
++                 400, 'student_no'),
++                (dict(base, class_name='二班', same_entity_ack=True), versions, 'INVALID_INPUT',
++                 400, 'student_no')]:
++            with self.subTest(payload=payload):
++                with self.assertRaises(DomainError) as caught:
++                    self.command('REGISTER_STUDENT', payload, expected_versions)
++                self.assertEqual((caught.exception.code, caught.exception.status), (code, status))
++                if field:
++                    self.assertIn(field, caught.exception.field_errors)
++                self.assertEqual(self.state(), before)
++        with self.assertRaises(DomainError) as caught:
++            self.command('REGISTER_STUDENT',
++                         {'class_name': '二班', 'student_no': '008', 'name': '新',
++                          'same_entity_ack': True}, {})
++        self.assertIn('same_entity_ack', caught.exception.field_errors)
++
++
++class RegistrationHttpTests(CorrectionFixture, TransactionTestCase):
++    def setUp(self):
++        super().setUp()
++        self.client = Client(enforce_csrf_checks=True)
++        self.client.force_login(self.account)
++
++    def reregistration_form(self, path):
++        page = self.client.get(path)
++        self.assertEqual(page.status_code, 200)
++        parser = FormParser()
++        parser.feed(page.content.decode())
++        return next(form for form in parser.forms if form['attrs'].get('method') == 'post'), page
++
++    def copy_path(self, code='007'):
++        return '/registrations?resource_type=COPY&copy_code=' + code
++
++    def student_path(self, no='007', class_name='一班'):
++        return f'/registrations?resource_type=STUDENT&class_name={class_name}&student_no={no}'
++
++    def test_page_renders_the_lookup_forms_and_is_linked_from_the_navigation(self):
++        page = self.client.get('/registrations')
++        self.assertEqual(page.status_code, 200)
++        content = page.content.decode()
++        self.assertIn('按业务键取回原资料', content)
++        self.assertIn('name="resource_type" value="COPY"', content)
++        self.assertIn('name="resource_type" value="STUDENT"', content)
++        self.assertNotIn('<form method="post"', content)
++        self.assertIn('/registrations', self.links(self.client.get('/')))
++
++    @staticmethod
++    def links(response):
++        from html.parser import HTMLParser
++
++        class Links(HTMLParser):
++            def __init__(parser):
++                super().__init__()
++                parser.links = []
++
++            def handle_starttag(parser, tag, attrs):
++                if tag == 'a':
++                    parser.links.append(dict(attrs).get('href'))
++
++        parser = Links()
++        parser.feed(response.content.decode())
++        return parser.links
++
++    def test_page_renders_the_four_outcomes(self):
++        fresh = self.client.get(self.copy_path('999'))
++        self.assertEqual(fresh.status_code, 200)
++        self.assertIn('这是一次首次登记', fresh.content.decode())
++        self.assertIn('/copies', fresh.content.decode())
++
++        operation = self.register_copy()['operation_id']
++        live = self.client.get(self.copy_path())
++        self.assertIn('仍然有效，不能重登', live.content.decode())
++        self.assertNotIn('name="same_entity_ack"', live.content.decode())
++
++        copy = BookCopy.objects.get()
++        self.undo(operation, self.copy_versions(copy.pk))
++        archived = self.client.get(self.copy_path())
++        content = archived.content.decode()
++        self.assertIn('可以登记为同一对象', content)
++        self.assertIn('name="same_entity_ack" value="true"', content)
++        self.assertIn('action="/copies"', content)
++        self.assertIn('旧作者', content)
++
++        Loan.objects.create(copy=copy, student=Student.objects.create(
++            class_name='一班', student_no='008', name='林'), borrowed_on=date(2026, 12, 1),
++            due_on=date(2026, 12, 15))
++        referenced = self.client.get(self.copy_path())
++        self.assertIn('仍有未撤销的借阅引用', referenced.content.decode())
++        self.assertNotIn('name="same_entity_ack"', referenced.content.decode())
++
++        student = Student.objects.create(class_name='一班', student_no='009', name='黄')
++        Student.objects.filter(pk=student.pk).update(is_effective=False)
++        form, page = self.reregistration_form(self.student_path('009'))
++        self.assertEqual(form['attrs']['action'], '/students')
++        self.assertIn('name="same_entity_ack" value="true"', page.content.decode())
++
++    def test_missing_or_duplicate_filters_are_rejected(self):
++        for path in ('/registrations?resource_type=COPY', '/registrations?resource_type=LOAN',
++                     '/registrations?resource_type=STUDENT&class_name=一班',
++                     '/registrations?resource_type=COPY&copy_code='):
++            self.assertEqual(self.client.get(path).status_code, 400)
++        for path in ('/registrations?resource_type=COPY&copy_code=007&copy_code=008',
++                     '/registrations?resource_type=COPY&copy_code=007&x=1'):
++            self.assertEqual(self.client.get(path).status_code, 400)
++        self.assertEqual(self.client.get(self.student_path()).status_code, 200)
++
++    def test_field_error_page_keeps_the_declaration_and_the_corrected_resubmit_succeeds(self):
++        copy = self.archived_copy()
++        form, page = self.reregistration_form(self.copy_path())
++        values = dict(form['hidden'], operator_id=str(self.operator.pk), copy_code='007',
++                      title='书' * 201, author='新作者', same_entity_ack='true')
++        page.close()
++        before = self.state()
++        response = self.client.post('/copies', values)
++        self.assertContains(response, 'value="true"', status_code=400)
++        self.assertEqual(self.state(), before)
++        # The same page keeps the request id and the declaration, so fixing the
++        # field alone must complete the re-registration.
++        values['title'] = '新书名'
++        self.assertEqual(self.client.post('/copies', values).status_code, 303)
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version, copy.title), (True, 3, '新书名'))
++
++    def test_busy_retry_page_keeps_the_declaration_and_the_request(self):
++        self.archived_copy()
++        form, page = self.reregistration_form(self.copy_path())
++        values = dict(form['hidden'], operator_id=str(self.operator.pk), copy_code='007',
++                      title='新书名', author='新作者', same_entity_ack='true')
++        page.close()
++        with patch('catalog.views.execute',
++                   side_effect=DomainError('BUSY', '数据库忙', status=503, retryable=True)):
++            response = self.client.post('/copies', values)
++        self.assertContains(response, 'BUSY', status_code=503)
++        self.assertContains(response, 'value="true"', status_code=503)
++        self.assertContains(response, values['request_id'], status_code=503)
++
++    def test_reference_helper_and_the_preview_share_one_definition(self):
++        from loans.references import effective_references
++        with self.assertRaises(ValueError):
++            effective_references()
++        copy = self.archived_copy()
++        student = Student.objects.create(class_name='一班', student_no='008', name='林')
++        Loan.objects.create(copy=copy, student=student, borrowed_on=date(2026, 12, 1),
++                            due_on=date(2026, 12, 15), status='RETURNED',
++                            ended_at=instant(date(2026, 12, 3)), return_condition='GOOD')
++        self.assertTrue(effective_references(copy_id=copy.pk))
++        snapshot = self.preview(resource_type='COPY', copy_code='007')
++        self.assertEqual((snapshot['can_reregister'], snapshot['is_effective']), (False, False))
++
++    def test_re_registration_posts_through_the_ordinary_form_and_redirects_to_the_receipt(self):
++        copy = self.archived_copy()
++        form, page = self.reregistration_form(self.copy_path())
++        self.assertEqual(form['attrs']['action'], '/copies')
++        self.assertEqual(loads_object(form['hidden']['expected_versions']),
++                         {f'COPY:{copy.pk}': 2})
++        values = dict(form['hidden'], operator_id=str(self.operator.pk), copy_code=' 007 ',
++                      title=' 新书名 ', author=' 新作者 ', same_entity_ack='true')
++        page.close()
++        response = self.client.post('/copies', values)
++        self.assertEqual(response.status_code, 303)
++        self.assertEqual(response['Location'], '/requests/' + values['request_id'])
++        receipt = self.client.get(response['Location'])
++        self.assertContains(receipt, '实体册重新登记成功')
++        copy.refresh_from_db()
++        self.assertEqual((copy.pk, copy.is_effective, copy.version, copy.title, copy.author),
++                         (copy.pk, True, 3, '新书名', '新作者'))
++        self.assertEqual(BookCopy.objects.count(), 1)
++        operation = Operation.objects.get(kind='REGISTER_COPY', pk=Operation.objects.latest('pk').pk)
++        self.assertEqual(loads_object(operation.input)['same_entity_ack'], True)
++        # A resend returns the original receipt instead of re-registering.
++        self.assertEqual(self.client.post('/copies', values)['Location'], response['Location'])
++        self.assertEqual(BookCopy.objects.get().version, 3)
++
++    def test_post_rejects_a_missing_or_non_true_declaration_without_writing(self):
++        copy = self.archived_copy()
++        form, page = self.reregistration_form(self.copy_path())
++        values = dict(form['hidden'], operator_id=str(self.operator.pk), copy_code='007',
++                      title='新书名', author='新作者')
++        page.close()
++        for data in (values, dict(values, same_entity_ack=''), dict(values, same_entity_ack='yes'),
++                     dict(values, same_entity_ack='1')):
++            with self.subTest(data=data.get('same_entity_ack')):
++                before = self.state()
++                response = self.client.post('/copies', data)
++                self.assertContains(response, 'INVALID_INPUT', status_code=400)
++                self.assertContains(response, '声明', status_code=400)
++                self.assertEqual(self.state(), before)
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version), (False, 2))
++
++    def test_post_without_operator_keeps_the_request_and_writes_nothing(self):
++        copy = self.archived_copy()
++        form, page = self.reregistration_form(self.copy_path())
++        values = dict(form['hidden'], copy_code='007', title='新书名', author='新作者',
++                      same_entity_ack='true')
++        page.close()
++        before = self.state()
++        response = self.client.post('/copies', values)
++        self.assertContains(response, 'OPERATOR_REQUIRED', status_code=400)
++        self.assertContains(response, values['request_id'], status_code=400)
++        self.assertContains(response, 'value="true"', status_code=400)
++        self.assertEqual(self.state(), before)
++        copy.refresh_from_db()
++        self.assertFalse(copy.is_effective)
++        values['operator_id'] = str(self.second_operator.pk)
++        self.assertEqual(self.client.post('/copies', values).status_code, 303)
++        self.assertEqual(Operation.objects.filter(kind='REGISTER_COPY').last().operator_id,
++                         self.second_operator.pk)
++
++    def test_student_re_registration_posts_through_the_ordinary_form(self):
++        student = self.archived_student()
++        form, page = self.reregistration_form(self.student_path())
++        self.assertEqual(form['attrs']['action'], '/students')
++        values = dict(form['hidden'], operator_id=str(self.operator.pk), class_name='一班',
++                      student_no='007', name='新姓名', same_entity_ack='true')
++        page.close()
++        response = self.client.post('/students', values)
++        self.assertEqual(response.status_code, 303)
++        self.assertContains(self.client.get(response['Location']), '学生重新登记成功')
++        student.refresh_from_db()
++        self.assertEqual((student.class_name, student.student_no, student.name,
++                          student.is_effective, student.version),
++                         ('一班', '007', '新姓名', True, 3))
++        self.assertEqual(Student.objects.count(), 1)
++
++    def test_anonymous_invalid_and_expired_sessions_cannot_read_the_archive_or_submit(self):
++        copy = self.archived_copy()
++        form, page = self.reregistration_form(self.copy_path())
++        values = dict(form['hidden'], operator_id=str(self.operator.pk), copy_code='007',
++                      title='新书名', author='新作者', same_entity_ack='true')
++        page.close()
++        for cookie in ('', 'forged-session'):
++            anonymous = Client()
++            anonymous.cookies['sessionid'] = cookie
++            page_response = anonymous.get(self.copy_path())
++            self.assertEqual(page_response.status_code, 302)
++            self.assertIn('/login', page_response['Location'])
++            self.assertNotIn('旧作者', page_response.content.decode())
++            api = anonymous.get('/registrations/preview?resource_type=COPY&copy_code=007')
++            self.assertEqual(api.status_code, 401)
++            self.assertEqual(api.json()['code'], 'AUTH_REQUIRED')
++            self.assertNotIn('旧作者', api.content.decode())
++            self.assertEqual(anonymous.post('/copies', values).status_code, 302)
++
++        api = self.client.get('/registrations/preview?resource_type=COPY&copy_code=007')
++        self.assertEqual(api.status_code, 200)
++        self.assertEqual(api.json()['existing_id'], copy.pk)
++        self.assertTrue(api.json()['can_reregister'])
++        Session.objects.update(expire_date=django_timezone.now() - timedelta(seconds=1))
++        self.assertEqual(self.client.get(self.copy_path()).status_code, 302)
++        expired = self.client.get('/registrations/preview?resource_type=COPY&copy_code=007')
++        self.assertEqual(expired.status_code, 401)
++        self.assertNotIn('旧作者', expired.content.decode())
++        self.assertEqual(self.client.post('/copies', values).status_code, 302)
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version), (False, 2))
+diff --git a/history/tests/test_registration_undo.py b/history/tests/test_registration_undo.py
+new file mode 100644
+index 0000000..99540b6
+--- /dev/null
++++ b/history/tests/test_registration_undo.py
+@@ -0,0 +1,221 @@
++"""Story 3.4: undoing a registration and re-registering the same entity.
++
++Chains are built with the real REGISTER_*/BORROW/UNDO commands so every version,
++snapshot and resource relation is the one the product writes. Only the case the
++matrix frames as "a live loan with no operation behind it" builds a Loan row
++directly, because no command can produce it.
++"""
++from datetime import date, datetime, timezone
++
++from django.test import TransactionTestCase
++
++from catalog.models import BookCopy
++from library_core.errors import DomainError
++from library_core.models import Operation, UndoRecord
++from library_core.queries import query
++from library_core.serialization import loads_object
++from loans.models import Loan
++from students.models import Student
++from .test_undo_command import UndoFixture
++
++
++class RegistrationUndoTests(UndoFixture, TransactionTestCase):
++    # --------------------------------------------------------------- fixtures
++    def register_copy(self, code='007', title='旧书名', author='旧作者', day=date(2026, 12, 1)):
++        return self.command('REGISTER_COPY', {'copy_code': code, 'title': title, 'author': author},
++                            {}, day)['operation_id']
++
++    def register_student(self, no='007', name='旧姓名', class_name='一班', day=date(2026, 12, 1)):
++        return self.command('REGISTER_STUDENT',
++                            {'class_name': class_name, 'student_no': no, 'name': name},
++                            {}, day)['operation_id']
++
++    def reregister_copy(self, copy, *, title, author, day=date(2026, 12, 2)):
++        payload = {'copy_code': copy.copy_code, 'title': title, 'author': author,
++                   'same_entity_ack': True}
++        return self.command('REGISTER_COPY', payload, self.versions(copy.pk), day)
++
++    def reregister_student(self, student, *, name, day=date(2026, 12, 2)):
++        payload = {'class_name': student.class_name, 'student_no': student.student_no,
++                   'name': name, 'same_entity_ack': True}
++        return self.command('REGISTER_STUDENT', payload, self.versions(student_id=student.pk), day)
++
++    # ------------------------------------------------------------------ tests
++    def test_ac341_registration_undo_archives_the_row_and_keeps_its_history(self):
++        operation = self.register_copy()
++        copy = BookCopy.objects.get()
++        preview = self.preview(operation)
++        self.assertTrue(preview['can_undo'])
++        self.assertEqual((preview['kind'], preview['copy_id'], preview['student_id']),
++                         ('REGISTER_COPY', copy.pk, None))
++        self.assertEqual(preview['versions'], {f'COPY:{copy.pk}': 1})
++        self.assertEqual(preview['resources'][f'COPY:{copy.pk}'],
++                         dict(copy_code='007', title='旧书名', condition='GOOD', is_effective=True))
++
++        result = self.undo_target(operation, reason='册号录错')
++        self.assertEqual(result['message'], f'已撤销操作 #{operation}（图书建档）：册号录错')
++        self.assertEqual(result['versions'], {f'COPY:{copy.pk}': 2})
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version, copy.copy_code, copy.title, copy.author),
++                         (False, 2, '007', '旧书名', '旧作者'))
++        self.assertEqual(BookCopy.objects.count(), 1)
++        self.assertEqual(query('copies', {}, self.account)['items'], [])
++        undo = Operation.objects.get(pk=result['operation_id'])
++        self.assertEqual(loads_object(undo.before_fields),
++                         {f'COPY:{copy.pk}': {'is_effective': True}})
++        self.assertEqual(loads_object(undo.after_fields),
++                         {f'COPY:{copy.pk}': {'is_effective': False}})
++        # The reason and the operator stay readable, and the row stays archived.
++        item = next(entry for entry in self.history_listing(
++            date(2026, 12, 3), copy_code='007')['items'] if entry['operation_id'] == operation)
++        self.assertEqual((item['operator_name'], item['operator_student_no']), ('撤销管理员', '009'))
++        self.assertEqual(item['after_fields'][f'COPY:{copy.pk}']['title'], '旧书名')
++        self.assertEqual(item['undo_record']['reason'], '册号录错')
++        self.assertEqual(self.preview(operation)['cannot_undo_code'], 'ALREADY_UNDONE')
++
++    def test_ac341_a_live_borrow_blocks_the_registration_undo(self):
++        operation = self.register_copy()
++        copy = BookCopy.objects.get()
++        student = self.student()
++        borrow, _ = self.borrow_copy(copy, student, day=date(2026, 12, 1))
++        preview = self.preview(operation)
++        self.assertFalse(preview['can_undo'])
++        self.assertEqual(preview['cannot_undo_code'], 'BLOCKED')
++        self.assertEqual([item['operation_id'] for item in preview['blocking_operations']], [borrow])
++        error = self.reject('DEPENDENCY_EXISTS', operation, status=409)
++        self.assertEqual(error.blocking_operation_ids, [borrow])
++        self.assertIn('先逐笔撤销', error.message)
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version), (True, 2))
++        self.assertEqual(UndoRecord.objects.count(), 0)
++
++    def test_a_live_loan_without_an_operation_is_an_effective_reference(self):
++        operation = self.register_student()
++        student = Student.objects.get()
++        Loan.objects.create(copy=self.copy(code='008'), student=student, borrowed_on=date(2026, 11, 20),
++                            due_on=date(2026, 12, 4), status='RETURNED',
++                            ended_at=datetime(2026, 12, 3, tzinfo=timezone.utc), return_condition='GOOD')
++        preview = self.preview(operation)
++        self.assertEqual(preview['cannot_undo_code'], 'VIOLATES_RULES')
++        self.assertEqual([item['code'] for item in preview['violations']], ['EFFECTIVE_REFERENCE'])
++        error = self.reject('DEPENDENCY_EXISTS', operation, status=409)
++        self.assertIn('未撤销的借阅', error.message)
++        student.refresh_from_db()
++        self.assertEqual((student.is_effective, student.version), (True, 1))
++
++    def test_ac343_undo_of_a_reregistration_restores_the_previous_fields(self):
++        first = self.register_copy()
++        copy = BookCopy.objects.get()
++        self.undo_target(first, reason='作者录错')
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version), (False, 2))
++
++        result = self.reregister_copy(copy, title='新书名', author='新作者')
++        second = result['operation_id']
++        self.assertEqual(result['versions'], {f'COPY:{copy.pk}': 3})
++        self.assertEqual(result['message'], '实体册重新登记成功。')
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version, copy.title, copy.author),
++                         (True, 3, '新书名', '新作者'))
++        self.assertTrue(self.preview(second)['can_undo'])
++
++        undone = self.undo_target(second, reason='作者仍然错')
++        copy.refresh_from_db()
++        self.assertEqual((copy.is_effective, copy.version, copy.title, copy.author),
++                         (False, 4, '旧书名', '旧作者'))
++        self.assertEqual(undone['versions'], {f'COPY:{copy.pk}': 4})
++        undo = Operation.objects.get(pk=undone['operation_id'])
++        self.assertEqual(loads_object(undo.before_fields),
++                         {f'COPY:{copy.pk}': {'is_effective': True, 'title': '新书名', 'author': '新作者'}})
++        self.assertEqual(loads_object(undo.after_fields),
++                         {f'COPY:{copy.pk}': {'is_effective': False, 'title': '旧书名', 'author': '旧作者'}})
++        self.assertEqual(BookCopy.objects.count(), 1)
++        self.assertEqual(UndoRecord.objects.count(), 2)
++        self.reject('ALREADY_UNDONE', second, status=409)
++
++    def test_ac344_student_reregistration_keeps_the_key_and_the_old_name_in_history(self):
++        other = self.student(no='007', name='二班同学', class_name='二班')
++        first = self.register_student()
++        student = Student.objects.get(class_name='一班', student_no='007')
++        self.undo_target(first)
++        student.refresh_from_db()
++        self.assertEqual((student.is_effective, student.version), (False, 2))
++
++        result = self.reregister_student(student, name='改好的姓名')
++        student.refresh_from_db()
++        self.assertEqual((student.class_name, student.student_no, student.name,
++                          student.is_effective, student.version),
++                         ('一班', '007', '改好的姓名', True, 3))
++        self.assertEqual(result['message'], '学生重新登记成功。')
++        other.refresh_from_db()
++        self.assertEqual((other.name, other.is_effective, other.version), ('二班同学', True, 1))
++        self.assertEqual(Student.objects.count(), 2)
++        # The old name is immutable history, not a lost fact.
++        item = next(entry for entry in self.history_listing(
++            date(2026, 12, 3), class_name='一班', student_no='007')['items']
++            if entry['operation_id'] == first)
++        self.assertEqual(item['after_fields'][f'STUDENT:{student.pk}']['name'], '旧姓名')
++        operation = Operation.objects.get(kind='REGISTER_STUDENT', pk=result['operation_id'])
++        self.assertEqual(loads_object(operation.input)['same_entity_ack'], True)
++
++    def test_ac343_undo_of_a_student_reregistration_restores_the_previous_name(self):
++        first = self.register_student()
++        student = Student.objects.get(class_name='一班', student_no='007')
++        self.undo_target(first, reason='姓名录错')
++        student.refresh_from_db()
++        result = self.reregister_student(student, name='新姓名')
++        second = result['operation_id']
++        self.assertEqual(result['versions'], {f'STUDENT:{student.pk}': 3})
++        student.refresh_from_db()
++        self.assertEqual((student.is_effective, student.version, student.name), (True, 3, '新姓名'))
++
++        undone = self.undo_target(second, reason='姓名仍然错')
++        student.refresh_from_db()
++        self.assertEqual((student.is_effective, student.version, student.name),
++                         (False, 4, '旧姓名'))
++        self.assertEqual(undone['versions'], {f'STUDENT:{student.pk}': 4})
++        undo = Operation.objects.get(pk=undone['operation_id'])
++        self.assertEqual(loads_object(undo.before_fields),
++                         {f'STUDENT:{student.pk}': {'is_effective': True, 'name': '新姓名'}})
++        self.assertEqual(loads_object(undo.after_fields),
++                         {f'STUDENT:{student.pk}': {'is_effective': False, 'name': '旧姓名'}})
++        self.assertEqual(Student.objects.count(), 1)
++
++    def test_undo_confirm_page_marks_archived_resources(self):
++        from django.test import Client
++        archived = self.register_copy()
++        live = self.command('REGISTER_COPY',
++                            {'copy_code': '008', 'title': '在册书', 'author': '作者'},
++                            {}, date(2026, 12, 1))['operation_id']
++        self.undo_target(archived, reason='册号录错')
++        client = Client()
++        client.force_login(self.account)
++        archived_page = client.get(f'/operations/{archived}/undo')
++        self.assertEqual(archived_page.status_code, 200)
++        self.assertContains(archived_page, '（已失效）')
++        live_page = client.get(f'/operations/{live}/undo')
++        self.assertEqual(live_page.status_code, 200)
++        self.assertNotContains(live_page, '（已失效）')
++
++    def test_ac348_a_voided_borrow_is_judged_again_on_the_day_it_is_redone(self):
++        copy, student = self.copy(), self.student()
++        borrow, loan_id = self.borrow_copy(copy, student, day=date(2026, 12, 1))
++        self.assertEqual(Loan.objects.get(pk=loan_id).due_on, date(2026, 12, 15))
++        self.undo_target(borrow, reason='借错学生', day=date(2026, 12, 2))
++        self.assertEqual(Loan.objects.get(pk=loan_id).status, 'VOIDED')
++        fresh = self.versions(copy.pk, student.pk)
++        with self.assertRaises(DomainError) as caught:
++            self.command('BORROW', {'copy_id': copy.pk, 'student_id': student.pk,
++                                    'borrowed_on': '2026-12-11'}, fresh, date(2026, 12, 11))
++        self.assertEqual((caught.exception.code, caught.exception.status), ('INVALID_INPUT', 400))
++        self.assertFalse(Loan.objects.filter(status='ACTIVE').exists())
++
++        result = self.command('BORROW', {'copy_id': copy.pk, 'student_id': student.pk},
++                              fresh, date(2026, 12, 11))
++        loan = Loan.objects.get(pk=result['affected_ids']['loan_ids'][0])
++        self.assertEqual((loan.borrowed_on, loan.due_on, loan.status),
++                         (date(2026, 12, 11), date(2026, 12, 25), 'ACTIVE'))
++        self.assertEqual(loads_object(Operation.objects.get(pk=result['operation_id']).input),
++                         {'copy_id': copy.pk, 'student_id': student.pk})
++        self.assertEqual(Loan.objects.get(pk=loan_id).status, 'VOIDED')
++        self.assertEqual(Loan.objects.count(), 2)
+diff --git a/loans/references.py b/loans/references.py
+new file mode 100644
+index 0000000..dcbc9d5
+--- /dev/null
++++ b/loans/references.py
+@@ -0,0 +1,19 @@
++"""One definition of "this resource is still referenced by a live loan".
++
++A registration may only be undone (and the same entity only re-registered) while
++no loan with a status other than VOIDED points at the resource. Registration undo,
++re-registration and the read-only preview all ask this module, so they can never
++disagree about what "no effective reference" means.
++"""
++from .models import Loan
++
++
++def effective_references(copy_id=None, student_id=None, alias='default'):
++    conditions = {}
++    if copy_id is not None:
++        conditions['copy_id'] = copy_id
++    if student_id is not None:
++        conditions['student_id'] = student_id
++    if not conditions:
++        raise ValueError('effective_references requires copy_id or student_id')
++    return Loan.objects.using(alias).exclude(status=Loan.Status.VOIDED).filter(**conditions).exists()
+diff --git a/templates/catalog/registrations.html b/templates/catalog/registrations.html
+new file mode 100644
+index 0000000..2e35e1e
+--- /dev/null
++++ b/templates/catalog/registrations.html
+@@ -0,0 +1,80 @@
++{% extends 'base.html' %}
++{% block title %}纠错重登 · 班级图书角{% endblock %}
++{% block content %}
++<h1>纠错重登</h1>
++<p><a href="{% url 'home' %}">返回首页</a></p>
++<section class="panel">
++  <h2>按业务键取回原资料</h2>
++  <p>建档录错时，先在<a href="{% url 'history' %}">借阅历史</a>中逐笔撤销那次建档，再在此按原册号或原班级学号取回原记录与当前版本，登记为同一对象。撤销与重登都只作用于原记录：册号、班级与学号不变，原资料与签办人仍可在历史中查到。</p>
++  <form method="get" action="{% url 'registrations' %}">
++    <input type="hidden" name="resource_type" value="COPY">
++    <label for="reg-copy-code">册号（精确）</label>
++    <input id="reg-copy-code" name="copy_code" value="{% if filters.resource_type == 'COPY' %}{{ filters.copy_code }}{% endif %}">
++    <button type="submit">取回实体册原资料</button>
++  </form>
++  <form method="get" action="{% url 'registrations' %}">
++    <input type="hidden" name="resource_type" value="STUDENT">
++    <label for="reg-class">班级（精确）</label>
++    <input id="reg-class" name="class_name" value="{% if filters.resource_type == 'STUDENT' %}{{ filters.class_name }}{% endif %}">
++    <label for="reg-student-no">学号（精确）</label>
++    <input id="reg-student-no" name="student_no" value="{% if filters.resource_type == 'STUDENT' %}{{ filters.student_no }}{% endif %}">
++    <button type="submit">取回学生原资料</button>
++  </form>
++</section>
++{% if error %}
++<section class="panel"><h2>未能取回</h2><p role="alert">{{ error.message }}（{{ error.code }}）</p></section>
++{% endif %}
++{% if snapshot %}
++<section class="panel">
++  <h2>取回结果</h2>
++  <p>查询时刻 {{ snapshot.as_of }}（UTC）；下表版本是提交前的最新读数，提交时仍会重新核验。</p>
++  {% if not snapshot.existing_id %}
++  <p role="status">该业务键还没有登记记录，这是一次首次登记。</p>
++  {% if snapshot.resource_type == 'COPY' %}<p><a href="{% url 'copies' %}">前往实体册登记</a></p>
++  {% else %}<p><a href="{% url 'students' %}">前往学生登记</a></p>{% endif %}
++  {% elif snapshot.can_reregister %}
++  <p role="status">原记录 #{{ snapshot.existing_id }} 已失效，且没有未撤销的借阅引用，可以登记为同一对象。</p>
++  <dl>
++    {% if snapshot.resource_type == 'COPY' %}
++    <dt>册号</dt><dd>{{ snapshot.existing_record.copy_code }}</dd>
++    <dt>原书名</dt><dd>{{ snapshot.existing_record.title }}</dd>
++    <dt>原作者</dt><dd>{{ snapshot.existing_record.author }}</dd>
++    {% else %}
++    <dt>班级</dt><dd>{{ snapshot.existing_record.class_name }}</dd>
++    <dt>学号</dt><dd>{{ snapshot.existing_record.student_no }}</dd>
++    <dt>原姓名</dt><dd>{{ snapshot.existing_record.name }}</dd>
++    {% endif %}
++    <dt>当前版本</dt><dd>{% for key, version in snapshot.versions.items %}{{ key }}={{ version }}{% if not forloop.last %}；{% endif %}{% endfor %}</dd>
++  </dl>
++  <p>改正书名、作者或姓名后提交；册号、班级与学号必须保持原值。提交时重新核验版本、有效状态与借阅引用。</p>
++  {{ form.non_field_errors }}
++  <form method="post" action="{{ form_action }}">
++    {% csrf_token %}
++    {{ form.request_id }}{{ form.expected_versions }}
++    {{ form.request_id.errors }}{{ form.expected_versions.errors }}
++    {% if snapshot.resource_type == 'COPY' %}
++    {{ form.copy_code.as_field_group }}
++    {{ form.title.as_field_group }}
++    {{ form.author.as_field_group }}
++    {% else %}
++    {{ form.class_name.as_field_group }}
++    {{ form.student_no.as_field_group }}
++    {{ form.name.as_field_group }}
++    {% endif %}
++    <p><label><input type="checkbox" name="same_entity_ack" value="true"> 我确认这是同一{% if snapshot.resource_type == 'COPY' %}本实体册{% else %}名学生{% endif %}，只在原记录上重新生效</label></p>
++    {% include 'accounts/_operator_field.html' %}
++    <button type="submit">重新登记同一对象</button>
++  </form>
++  <p>本次请求号：{{ form.request_id.value|default:'缺失' }}。结果不明确时沿用此号重试，或<a href="{% url 'request-receipt' form.request_id.value %}">查询本次收据</a>。</p>
++  {% elif snapshot.is_effective %}
++  <p role="status">原记录 #{{ snapshot.existing_id }} 仍然有效，不能重登。如需更正，请先在借阅历史中撤销那次建档。</p>
++  {% if snapshot.resource_type == 'COPY' %}<p><a href="{% url 'copies' %}">返回实体册查询</a></p>
++  {% else %}<p><a href="{% url 'students' %}">返回学生查询</a></p>{% endif %}
++  {% else %}
++  <p role="status">原记录 #{{ snapshot.existing_id }} 已失效，但仍有未撤销的借阅引用（含已归还、遗失）。请先在借阅历史中逐笔撤销相关借阅，再回来重登；撤销既往借阅后本页会给出重登表单。</p>
++  {% if snapshot.resource_type == 'COPY' %}<p><a href="{% url 'copies' %}">返回实体册查询</a></p>
++  {% else %}<p><a href="{% url 'students' %}">返回学生查询</a></p>{% endif %}
++  {% endif %}
++</section>
++{% endif %}
++{% endblock %}

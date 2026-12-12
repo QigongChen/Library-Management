@@ -103,10 +103,11 @@ class CatalogServicesTests(TransactionTestCase):
             self.assertEqual(error.exception.code, 'IDEMPOTENCY_CONFLICT')
         self.assertEqual(self.counts(), (1, 1, 1, 1))
 
-    def test_new_registration_requires_empty_versions(self):
+    def test_versions_without_the_same_entity_declaration_are_rejected(self):
         with self.assertRaises(DomainError) as error:
             execute('REGISTER_COPY', self.payload, replace(self.context, expected_versions={'COPY:1': 1}))
-        self.assertEqual(error.exception.status, 400)
+        self.assertEqual((error.exception.status, list(error.exception.field_errors)),
+                         (400, ['same_entity_ack']))
         self.assertEqual(self.counts(), (0, 0, 0, 0))
 
     def test_direct_auth_and_invalid_operator_rejected_without_writes(self):

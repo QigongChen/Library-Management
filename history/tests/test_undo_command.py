@@ -476,13 +476,15 @@ class UndoCommandTests(UndoFixture, TransactionTestCase):
                                                      resource_id=relation.resource_id)
                 error = self.reject('INVALID_INPUT', legacy.pk, status=400)
                 self.assertIn('无法识别的快照版本', error.message)
+        # REGISTER_COPY is undoable since 3.4; a row without its COPY relation is
+        # still an unrecoverable snapshot shape, exactly like a bare BORROW.
         register = Operation.objects.create(
             kind='REGISTER_COPY', account=self.account, operator=self.operator,
             operator_name='撤销管理员', operator_student_no='009',
             occurred_at=instant(date(2026, 12, 1)), input='{}', before_fields='{}',
             after_fields='{}', schema_version=1)
         error = self.reject('INVALID_INPUT', register.pk, versions={}, status=400)
-        self.assertIn('不在逐笔撤销范围内', error.message)
+        self.assertIn('快照缺少', error.message)
         bare = Operation.objects.create(
             kind='BORROW', account=self.account, operator=self.operator,
             operator_name='撤销管理员', operator_student_no='009',

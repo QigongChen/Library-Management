@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block title %}纠错重登 · 班级图书角{% endblock %}
+{% block content %}
+<h1>纠错重登</h1>
+<p><a href="{% url 'home' %}">返回首页</a></p>
+<section class="panel">
+  <h2>按业务键取回原资料</h2>
+  <p>建档录错时，先在<a href="{% url 'history' %}">借阅历史</a>中逐笔撤销那次建档，再在此按原册号或原班级学号取回原记录与当前版本，登记为同一对象。撤销与重登都只作用于原记录：册号、班级与学号不变，原资料与签办人仍可在历史中查到。</p>
+  <form method="get" action="{% url 'registrations' %}">
+    <input type="hidden" name="resource_type" value="COPY">
+    <label for="reg-copy-code">册号（精确）</label>
+    <input id="reg-copy-code" name="copy_code" value="{% if filters.resource_type == 'COPY' %}{{ filters.copy_code }}{% endif %}">
+    <button type="submit">取回实体册原资料</button>
+  </form>
+  <form method="get" action="{% url 'registrations' %}">
+    <input type="hidden" name="resource_type" value="STUDENT">
+    <label for="reg-class">班级（精确）</label>
+    <input id="reg-class" name="class_name" value="{% if filters.resource_type == 'STUDENT' %}{{ filters.class_name }}{% endif %}">
+    <label for="reg-student-no">学号（精确）</label>
+    <input id="reg-student-no" name="student_no" value="{% if filters.resource_type == 'STUDENT' %}{{ filters.student_no }}{% endif %}">
+    <button type="submit">取回学生原资料</button>
+  </form>
+</section>
+{% if error %}
+<section class="panel"><h2>未能取回</h2><p role="alert">{{ error.message }}（{{ error.code }}）</p></section>
+{% endif %}
+{% if snapshot %}
+<section class="panel">
+  <h2>取回结果</h2>
+  <p>查询时刻 {{ snapshot.as_of }}（UTC）；下表版本是提交前的最新读数，提交时仍会重新核验。</p>
+  {% if not snapshot.existing_id %}
+  <p role="status">该业务键还没有登记记录，这是一次首次登记。</p>
+  {% if snapshot.resource_type == 'COPY' %}<p><a href="{% url 'copies' %}">前往实体册登记</a></p>
+  {% else %}<p><a href="{% url 'students' %}">前往学生登记</a></p>{% endif %}
+  {% elif snapshot.can_reregister %}
+  <p role="status">原记录 #{{ snapshot.existing_id }} 已失效，且没有未撤销的借阅引用，可以登记为同一对象。</p>
+  <dl>
+    {% if snapshot.resource_type == 'COPY' %}
+    <dt>册号</dt><dd>{{ snapshot.existing_record.copy_code }}</dd>
+    <dt>原书名</dt><dd>{{ snapshot.existing_record.title }}</dd>
+    <dt>原作者</dt><dd>{{ snapshot.existing_record.author }}</dd>
+    {% else %}
+    <dt>班级</dt><dd>{{ snapshot.existing_record.class_name }}</dd>
+    <dt>学号</dt><dd>{{ snapshot.existing_record.student_no }}</dd>
+    <dt>原姓名</dt><dd>{{ snapshot.existing_record.name }}</dd>
+    {% endif %}
+    <dt>当前版本</dt><dd>{% for key, version in snapshot.versions.items %}{{ key }}={{ version }}{% if not forloop.last %}；{% endif %}{% endfor %}</dd>
+  </dl>
+  <p>改正书名、作者或姓名后提交；册号、班级与学号必须保持原值。提交时重新核验版本、有效状态与借阅引用。</p>
+  {{ form.non_field_errors }}
+  <form method="post" action="{{ form_action }}">
+    {% csrf_token %}
+    {{ form.request_id }}{{ form.expected_versions }}
+    {{ form.request_id.errors }}{{ form.expected_versions.errors }}
+    {% if snapshot.resource_type == 'COPY' %}
+    {{ form.copy_code.as_field_group }}
+    {{ form.title.as_field_group }}
+    {{ form.author.as_field_group }}
+    {% else %}
+    {{ form.class_name.as_field_group }}
+    {{ form.student_no.as_field_group }}
+    {{ form.name.as_field_group }}
+    {% endif %}
+    <p><label><input type="checkbox" name="same_entity_ack" value="true"> 我确认这是同一{% if snapshot.resource_type == 'COPY' %}本实体册{% else %}名学生{% endif %}，只在原记录上重新生效</label></p>
+    {% include 'accounts/_operator_field.html' %}
+    <button type="submit">重新登记同一对象</button>
+  </form>
+  <p>本次请求号：{{ form.request_id.value|default:'缺失' }}。结果不明确时沿用此号重试，或<a href="{% url 'request-receipt' form.request_id.value %}">查询本次收据</a>。</p>
+  {% elif snapshot.is_effective %}
+  <p role="status">原记录 #{{ snapshot.existing_id }} 仍然有效，不能重登。如需更正，请先在借阅历史中撤销那次建档。</p>
+  {% if snapshot.resource_type == 'COPY' %}<p><a href="{% url 'copies' %}">返回实体册查询</a></p>
+  {% else %}<p><a href="{% url 'students' %}">返回学生查询</a></p>{% endif %}
+  {% else %}
+  <p role="status">原记录 #{{ snapshot.existing_id }} 已失效，但仍有未撤销的借阅引用（含已归还、遗失）。请先在借阅历史中逐笔撤销相关借阅，再回来重登；撤销既往借阅后本页会给出重登表单。</p>
+  {% if snapshot.resource_type == 'COPY' %}<p><a href="{% url 'copies' %}">返回实体册查询</a></p>
+  {% else %}<p><a href="{% url 'students' %}">返回学生查询</a></p>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

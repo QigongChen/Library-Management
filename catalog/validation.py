@@ -2,6 +2,9 @@
 from library_core.errors import DomainError, invalid
 
 FIELDS = {'copy_code': (64, '册号'), 'title': (200, '书名'), 'author': (100, '作者')}
+# Optional, HTML-adapted declaration that a re-registration targets the archived
+# row of the same entity. Only a real bool is accepted here.
+ACK_FIELD = 'same_entity_ack'
 
 
 def text_field(value, field, *, optional=False):
@@ -15,7 +18,7 @@ def text_field(value, field, *, optional=False):
 
 
 def registration(payload):
-    if set(payload) != set(FIELDS):
+    if set(payload) - (set(FIELDS) | {ACK_FIELD}) or not set(FIELDS) <= set(payload):
         raise invalid('登记仅接受册号、书名和作者。')
     result, errors = {}, {}
     for field in FIELDS:
@@ -23,8 +26,13 @@ def registration(payload):
             result[field] = text_field(payload[field], field)
         except DomainError as error:
             errors.update(error.field_errors)
+    acknowledgement = payload.get(ACK_FIELD, False)
+    if type(acknowledgement) is not bool:
+        errors[ACK_FIELD] = ['同一对象声明只能是布尔值。']
     if errors:
         raise DomainError('INVALID_INPUT', '请检查登记资料。', field_errors=errors)
+    if acknowledgement:
+        result[ACK_FIELD] = True
     return result
 
 

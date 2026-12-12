@@ -1,9 +1,13 @@
 """Student policies run exclusively inside the shared command/query boundaries."""
 from library_core.commands import Mutation
 from library_core.errors import DomainError, invalid
+from loans.references import effective_references
 from .models import Student
 
 FIELD_LIMITS = {'class_name': 64, 'student_no': 32, 'name': 100}
+ACK_FIELD = 'same_entity_ack'
+# The only field a re-registration may correct; the class+number key never moves.
+CORRECTABLE_FIELDS = ('name',)
 PAGE_SIZE = 20
 # One shared definition of the two-copy limit; undo previews reuse it read-only.
 ACTIVE_LOAN_LIMIT = 2
@@ -28,7 +32,9 @@ class RegisterStudent:
 
     def apply(self, prepared, expected_versions, identity):
         if expected_versions:
-            raise invalid('新登记的资源版本必须为空对象。', field='expected_versions')
+            return self._reregister(prepared, expected_versions)
+        if prepared.pop('same_entity_ack', None):
+            raise invalid('首次登记不接受同一对象声明。', field='same_entity_ack')
         # execute already owns the IMMEDIATE write lock, including this check.
         if Student.objects.using('default').filter(
                 class_name=prepared['class_name'], student_no=prepared['student_no']).exists():
@@ -41,10 +47,50 @@ class RegisterStudent:
             affected_ids={'copy_ids': [], 'student_ids': [student.pk], 'loan_ids': []},
             versions={key: student.version}, message='学生登记成功。')
 
+    def _reregister(self, prepared, expected_versions):
+        """Re-activate the archived row of the same student; never insert a second one."""
+        if len(expected_versions) != 1:
+            raise invalid('重新登记必须且只能提供一个资源版本。', field='expected_versions')
+        key, _ = next(iter(expected_versions.items()))
+        prefix, _, identifier = key.partition(':')
+        if (prefix != 'STUDENT' or not identifier.isascii()
+                or not identifier.isdecimal() or len(identifier) > 19):
+            raise invalid('重新登记必须提供该学生的 STUDENT 版本。', field='expected_versions')
+        if not prepared.get(ACK_FIELD):
+            raise invalid('重新登记必须先声明登记的是同一名学生。', field=ACK_FIELD)
+        student = Student.objects.using('default').filter(pk=int(identifier)).first()
+        if student is None:
+            raise DomainError('NOT_FOUND', '学生资料不存在，无法重新登记。', status=404)
+        if (student.class_name, student.student_no) != (prepared['class_name'], prepared['student_no']):
+            raise invalid('班级或学号与要重新登记的学生不一致。', field='student_no')
+        if expected_versions[key] != student.version:
+            raise DomainError('STALE_VERSION', '资料已变化，请刷新并重新确认。', status=409)
+        if student.is_effective:
+            raise DomainError('INVALID_INPUT', '该学生资料仍然有效，无需重新登记。', status=409)
+        if effective_references(student_id=student.pk):
+            raise DomainError('DEPENDENCY_EXISTS', '该学生仍有未撤销的借阅记录（含已归还、遗失），请先逐笔撤销后再重新登记。',
+                              status=409)
+        before, after, changed = {}, {}, {}
+        for field in CORRECTABLE_FIELDS:
+            if getattr(student, field) != prepared[field]:
+                before[field] = getattr(student, field)
+                after[field] = prepared[field]
+                changed[field] = prepared[field]
+        before['is_effective'] = student.is_effective
+        after['is_effective'] = True
+        for field, value in changed.items():
+            setattr(student, field, value)
+        student.is_effective = True
+        student.version += 1
+        student.save(using='default', update_fields=[*changed, 'is_effective', 'version'])
+        return Mutation(before_fields={key: before}, after_fields={key: after},
+                        resources=(('STUDENT', student.pk),),
+                        affected_ids={'copy_ids': [], 'student_ids': [student.pk], 'loan_ids': []},
+                        versions={key: student.version}, message='学生重新登记成功。')
 
 
 def registration(payload):
-    if set(payload) != set(FIELD_LIMITS):
+    if set(payload) - (set(FIELD_LIMITS) | {ACK_FIELD}) or not set(FIELD_LIMITS) <= set(payload):
         raise invalid('登记必须提供班级、学号和姓名。')
     prepared, errors = {}, {}
     for field in FIELD_LIMITS:
@@ -52,8 +98,13 @@ def registration(payload):
             prepared[field] = text_field(payload[field], field, required=True)
         except DomainError as error:
             errors.update(error.field_errors)
+    acknowledgement = payload.get(ACK_FIELD, False)
+    if type(acknowledgement) is not bool:
+        errors[ACK_FIELD] = ['同一对象声明只能是布尔值。']
     if errors:
         raise DomainError('INVALID_INPUT', '请检查登记资料。', field_errors=errors)
+    if acknowledgement:
+        prepared[ACK_FIELD] = True
     return prepared
 
 

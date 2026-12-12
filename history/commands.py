@@ -24,7 +24,8 @@ from students.models import Student
 from .undo import REASONS, evaluate
 
 KIND_LABELS = {'BORROW': '借出', 'RENEW': '续借', 'RETURN': '归还',
-               'MARK_LOST': '登记遗失', 'REPAIR': '修复'}
+               'MARK_LOST': '登记遗失', 'REPAIR': '修复',
+               'REGISTER_COPY': '图书建档', 'REGISTER_STUDENT': '学生建档'}
 # Contract codes only: a shape failure is INVALID_INPUT, contract violations keep
 # their own 409/404 codes. Nothing new is invented here.
 VIOLATION_ERRORS = {
@@ -35,6 +36,7 @@ VIOLATION_ERRORS = {
     'COPY_INACTIVE': ('NOT_FOUND', 404),
     'STUDENT_INACTIVE': ('NOT_FOUND', 404),
     'LOAN_MISSING': ('NOT_FOUND', 404),
+    'EFFECTIVE_REFERENCE': ('DEPENDENCY_EXISTS', 409),
 }
 
 
@@ -99,6 +101,7 @@ def _restore(evaluation, reason):
     undo_before, undo_after = {}, {}
     loan_key = f'LOAN:{loan.pk}' if loan is not None else None
     copy_key = f'COPY:{copy.pk}' if copy is not None else None
+    student_key = f'STUDENT:{student.pk}' if student is not None else None
     if target.kind == 'BORROW':
         # The loan never ended, so voiding it keeps ended_at empty.
         _apply_row(undo_before, undo_after, loan_key, loan,
@@ -121,6 +124,20 @@ def _restore(evaluation, reason):
     elif target.kind == 'REPAIR':
         _apply_row(undo_before, undo_after, copy_key, copy,
                    {'condition': _as_condition(_snapshot(before, copy_key, ('condition',))['condition'])})
+    elif target.kind in ('REGISTER_COPY', 'REGISTER_STUDENT'):
+        # Archiving restores the row to ineffective; a first registration has an
+        # empty before snapshot and only flips the flag, a re-registration also
+        # puts back the corrected fields it recorded.
+        registration_key = copy_key if target.kind == 'REGISTER_COPY' else student_key
+        row = copy if target.kind == 'REGISTER_COPY' else student
+        if row is None:
+            raise DomainError('NOT_FOUND', '资料不存在，无法撤销建档。', status=404)
+        values = {'is_effective': False}
+        snapshot = before.get(registration_key)
+        for field in ('title', 'author') if target.kind == 'REGISTER_COPY' else ('name',):
+            if isinstance(snapshot, dict) and field in snapshot:
+                values[field] = snapshot[field]
+        _apply_row(undo_before, undo_after, registration_key, row, values)
 
     versions = {}
     for prefix, row in (('LOAN', loan), ('COPY', copy), ('STUDENT', student)):

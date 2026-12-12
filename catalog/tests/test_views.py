@@ -175,7 +175,7 @@ class CatalogViewTests(TransactionTestCase):
         for url in ['/copies?unknown=x', '/copies?title=x&title=y', '/copies?page=0']:
             self.assertEqual(self.client.get(url).status_code, 400)
         self.assertContains(self.client.get('/loans'), '选择实体册')
-        for url in ['/admin/', '/registrations/preview']:
+        for url in ['/admin/', '/registrations/preview/query']:
             self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_padded_full_length_form_submits_without_browser_truncation(self):

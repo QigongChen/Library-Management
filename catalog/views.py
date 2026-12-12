@@ -4,7 +4,7 @@ import sqlite3
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.db import DatabaseError, OperationalError
 from django.shortcuts import render
 from django.urls import reverse
@@ -12,12 +12,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from accounts.clock import beijing_time
-from accounts.guards import AuthenticationRequired
+from accounts.guards import AuthenticationRequired, require_authenticated_account
 from accounts.operator_context import OperatorRequired, build_operator_context
 from library_core.commands import execute
 from library_core.errors import DomainError, invalid
 from library_core.queries import query
-from library_core.serialization import request_uuid
+from library_core.serialization import dumps, request_uuid
+from students.forms import StudentForm
 from .forms import CopyForm
 
 
@@ -34,12 +35,13 @@ def _failure(request, form, error):
         return _retry_response(request, error)
     for field, messages in error.field_errors.items():
         form.add_error(field if field in form.fields else None, messages)
-    return render(request, 'catalog/copies.html', {'form': form, 'error': error}, status=error.status)
+    return render(request, 'catalog/copies.html', {'form': form, 'error': error,
+                  'acknowledgement': request.POST.get('same_entity_ack')}, status=error.status)
 
 
 def _retry_response(request, error):
     fields = [(key, value) for key in ('request_id', 'expected_versions', 'operator_id',
-              'copy_code', 'title', 'author') for value in request.POST.getlist(key)]
+              'copy_code', 'title', 'author', 'same_entity_ack') for value in request.POST.getlist(key)]
     return render(request, 'catalog/retry.html', {'error': error, 'submitted_fields': fields}, status=error.status)
 
 
@@ -81,17 +83,28 @@ def _post_copies(request):
         form.is_valid()
         domain = DomainError(error.code, error.message, status=400, field_errors=error.field_errors)
         return _failure(request, form, domain)
-    allowed = {'csrfmiddlewaretoken', 'operator_id', 'copy_code', 'title', 'author', 'request_id', 'expected_versions'}
+    allowed = {'csrfmiddlewaretoken', 'operator_id', 'copy_code', 'title', 'author', 'request_id',
+               'expected_versions', 'same_entity_ack'}
     if set(request.POST) - allowed or any(len(request.POST.getlist(key)) != 1 for key in request.POST):
         form.is_valid()
         return _failure(request, form, invalid('登记字段未知或重复。'))
+    # The declaration is HTML-only: absent means "not a re-registration".
+    acknowledgement = request.POST.get('same_entity_ack')
+    if acknowledgement not in (None, 'true'):
+        form.is_valid()
+        return _failure(request, form, invalid('同一对象声明取值无效。', field='same_entity_ack'))
     if not form.is_valid():
-        return render(request, 'catalog/copies.html', {'form': form}, status=400)
+        # Keep the declaration on the field-error page: without it the corrected
+        # resubmit would look like a first registration and be rejected.
+        return render(request, 'catalog/copies.html',
+                      {'form': form, 'acknowledgement': acknowledgement}, status=400)
     try:
         context = build_operator_context(request, request_id=form.cleaned_data['request_id'],
                                          expected_versions=form.cleaned_data['expected_versions'])
-        result = execute('REGISTER_COPY', {field: form.cleaned_data[field]
-                         for field in ('copy_code', 'title', 'author')}, context)
+        payload = {field: form.cleaned_data[field] for field in ('copy_code', 'title', 'author')}
+        if acknowledgement == 'true':
+            payload['same_entity_ack'] = True
+        result = execute('REGISTER_COPY', payload, context)
     except (AuthenticationRequired, OperatorRequired) as error:
         return _failure(request, form, DomainError(error.code, error.message, field_errors=error.field_errors))
     except DomainError as error:
@@ -99,6 +112,60 @@ def _post_copies(request):
     response = HttpResponse(status=303)
     response['Location'] = reverse('request-receipt', args=[result['request_id']])
     return response
+
+
+def registration_preview_result(request):
+    """Protected read of one archived registration, shared by the page and the API."""
+    try:
+        require_authenticated_account(request.user)
+    except AuthenticationRequired as error:
+        raise DomainError(error.code, error.message, status=401) from None
+    return query('registration_preview', _filters(request.GET), request.user)
+
+
+@never_cache
+@require_GET
+def registration_preview_api(request):
+    try:
+        return JsonResponse(registration_preview_result(request))
+    except DomainError as error:
+        return JsonResponse(error.as_dict(), status=error.status)
+
+
+@never_cache
+@login_required
+@require_GET
+def registrations(request):
+    """The only correction entry point: look the archived row up, then re-register it.
+
+    Without filters the page only shows the lookup forms, so the navigation link
+    never lands on a validation error.
+    """
+    if not request.GET:
+        return render(request, 'catalog/registrations.html', {'filters': {}})
+    try:
+        snapshot = registration_preview_result(request)
+    except DomainError as error:
+        if error.code == 'AUTH_REQUIRED':
+            return redirect_to_login(request.get_full_path())
+        return render(request, 'catalog/registrations.html',
+                      {'error': error, 'filters': request.GET.dict()}, status=error.status)
+    context = {'snapshot': snapshot, 'filters': request.GET.dict()}
+    if snapshot['can_reregister']:
+        context.update(**_reregistration_form(snapshot))
+    return render(request, 'catalog/registrations.html', context)
+
+
+def _reregistration_form(snapshot):
+    """Pre-fill the ordinary registration form with the archived row and its version."""
+    record, versions = snapshot['existing_record'], dumps(snapshot['versions'])
+    if snapshot['resource_type'] == 'COPY':
+        form = CopyForm(initial={'copy_code': record['copy_code'], 'title': record['title'],
+                                 'author': record['author'], 'expected_versions': versions})
+        return {'form': form, 'form_action': reverse('copies')}
+    form = StudentForm(initial={'class_name': record['class_name'], 'student_no': record['student_no'],
+                                'name': record['name'], 'expected_versions': versions})
+    return {'form': form, 'form_action': reverse('students')}
 
 
 @never_cache

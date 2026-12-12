@@ -12,6 +12,7 @@
     {% csrf_token %}
     {{ form.request_id }}{{ form.expected_versions }}
     {{ form.request_id.errors }}{{ form.expected_versions.errors }}
+    {% if acknowledgement == 'true' %}<input type="hidden" name="same_entity_ack" value="true">{% endif %}
     {{ form.copy_code.as_field_group }}
     {{ form.title.as_field_group }}
     {{ form.author.as_field_group }}

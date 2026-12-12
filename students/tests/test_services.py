@@ -85,7 +85,8 @@ class StudentServicesTests(TransactionTestCase):
             self.assertEqual(error.exception.code, 'IDEMPOTENCY_CONFLICT')
         with self.assertRaises(DomainError) as error:
             execute('REGISTER_STUDENT', self.payload, replace(self.context, request_id=str(uuid4()), expected_versions={'STUDENT:1': 1}))
-        self.assertEqual(error.exception.status, 400)
+        self.assertEqual((error.exception.status, list(error.exception.field_errors)),
+                         (400, ['same_entity_ack']))
         self.assertEqual(self.counts(), (1, 1, 1, 1))
 
     def test_direct_identity_rejected(self):

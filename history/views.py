@@ -83,10 +83,13 @@ def resource_label(key, resources):
         if not info:
             return f'实体册 #{identifier}'
         condition = CONDITION_LABELS.get(info.get('condition'), info.get('condition'))
-        return f'实体册 {info.get("copy_code")} {info.get("title")}（{condition}）'
-    if not info:
+        label = f'实体册 {info.get("copy_code")} {info.get("title")}（{condition}）'
+    elif not info:
         return f'学生 #{identifier}'
-    return f'学生 {info.get("class_name")} {info.get("student_no")} {info.get("name")}'
+    else:
+        label = f'学生 {info.get("class_name")} {info.get("student_no")} {info.get("name")}'
+    # Archived rows stay visible here, but must never read like a live record.
+    return label if info.get('is_effective') is not False else label + '（已失效）'
 
 
 def preview_context(snapshot):
@@ -139,6 +142,8 @@ RESTORE_NOTES = {
     'RETURN': '恢复后：该借阅回到「在借」并重新占用名额；若原到期日已过，将立刻计入逾期并阻断新借。',
     'MARK_LOST': '恢复后：该借阅回到「在借」并重新占用名额，实体册回到登记遗失前的册况；原遗失记录仍可查。',
     'REPAIR': '恢复后：该实体册回到「破损」并停止借出；原修复记录仍可查。',
+    'REGISTER_COPY': '恢复后：该实体册回到「已失效」，书名与作者回到建档前的值（首次建档只置为失效）；册号、册况、原操作与经办人保留。',
+    'REGISTER_STUDENT': '恢复后：该学生资料回到「已失效」，姓名回到建档前的值（首次建档只置为失效）；班级与学号保留，原操作与经办人仍可查。',
 }
 
 

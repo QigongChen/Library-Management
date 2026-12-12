@@ -217,7 +217,12 @@ class UndoPreviewQueryTests(UndoFixture, TransactionTestCase):
         register = self.operation('REGISTER_COPY', after=self.copy_fields('GOOD'))
         borrow = self.operation('BORROW', after=self.borrow_fields(1))
         future = self.operation('BORROW', after=self.borrow_fields(2))
-        self.assertEqual(self.preview(register.pk)['cannot_undo_code'], 'NOT_UNDOABLE_KIND')
+        # 3.4 puts registrations inside the per-operation undo scope; this one is
+        # only blocked by the two later borrows sharing its copy and student.
+        blocked_registration = self.preview(register.pk)
+        self.assertEqual(blocked_registration['cannot_undo_code'], 'BLOCKED')
+        self.assertEqual([item['operation_id'] for item in blocked_registration['blocking_operations']],
+                         [future.pk, borrow.pk])
         blocked = self.preview(borrow.pk)
         self.assertEqual(blocked['cannot_undo_code'], 'BLOCKED')
         self.assertEqual([item['operation_id'] for item in blocked['blocking_operations']], [future.pk])
