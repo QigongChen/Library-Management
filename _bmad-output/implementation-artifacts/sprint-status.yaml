@@ -22,7 +22,7 @@ development_status:
   2-1-借出可借实体册: done
   2-2-看懂借阅资格拒绝原因: done
   2-3-按规则续借一次: done
-  2-4-归还图书并登记破损修复: backlog
+  2-4-归还图书并登记破损修复: review
   2-5-登记遗失并结束借阅: backlog
   epic-2-retrospective: optional
 
@@ -51,3 +51,5 @@ story_location: _bmad-output/implementation-artifacts
 # 2026-12-12：Story2.3实现及三路内置评审修正完成，182项最终测试通过；规格in-review、冲刺review等待人工验收，2.4/2.5保持backlog。未提交推送。
 
 # 2026-12-12：用户确认Story2.3人工验收完毕，规格和冲刺转done；E2完成3/5，保持in-progress，2.4/2.5仍backlog。本轮仅同步记录。
+
+# 2026-12-12：Story 2.4 开发、自动验证与代码复核完成，189 项回归测试通过。当前为 review，待人工验收。Story 2.5 保持 backlog。

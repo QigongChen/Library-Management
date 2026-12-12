@@ -136,3 +136,7 @@ B的负担最大，不能按“三个模块一样大”排期。A/C并行承担�
 Story 2.2：students及borrow_form.student保留原字段，新增active_due_dates、overdue_due_dates（排序ISO日期数组，每笔ACTIVE一项，允许重复），borrow_block_code（OVERDUE_BLOCKED优先于LIMIT_REACHED，否则null）、borrow_eligibility_message（中文资格及处理建议）。仅ACTIVE参与；due_on<北京today才逾期。读写共用纯资格解释函数，分别在已有read快照/default写锁内物化事实；错误消息直接携带锁内日期，不在错误页另查。
 
 Story 2.3：GET /loans/records使用loans查询（原投影保留，增加嵌套copy/student及续借资格）；GET /loans/:id/renew使用renew_form，严格loan_id，返回as_of/today、loan_id/status/borrowed_on/due_on/new_due_on/renew_count、copy/student、三versions及can_renew/renew_block_code/renew_eligibility_message。所属资源取真实Loan。RENEW领域优先级ALREADY_ENDED→RENEW_NOT_ALLOWED→OVERDUE_BLOCKED；满额不阻断。成功仅due_on/count改变并递增LOAN/COPY/STUDENT版本，快照只含修改业务字段。列表支持原文字过滤、ID、status及分页；确认与提交鉴权、原号恢复，旧借出路由保留。
+
+Story 2.4：受保护的GET /loans/:id/return与GET /copies/:id/repair分别调用只读return_form（仅loan_id）和repair_form（仅copy_id），ID必须为正整数。单一read快照返回as_of、today、copy及versions，归还另含loan_id、status、borrowed_on、due_on、student及can_return/return_block_code/return_eligibility_message，修复另含can_repair/repair_block_code/repair_eligibility_message。失效或不存在的资料返回NOT_FOUND。确认中的资格和版本须在提交时重新核验。
+
+RETURN接受GOOD或DAMAGED。破损备注去除首尾空白后须为1至1000字符，完好归还可留空。格式错误返回INVALID_INPUT及相应字段错误。版本检查后，已结束的借阅返回ALREADY_ENDED，遗失册返回COPY_UNAVAILABLE。归还按服务端时刻结束借阅，递增LOAN、COPY及STUDENT版本。REPAIR只接受有效DAMAGED且无ACTIVE的册，其他有效册返回COPY_UNAVAILABLE，仅递增COPY版本。两种操作均只快照实际修改的业务字段。归还备注和记录在修复后仍可通过借阅列表查询。成功POST返回303到原号收据，提交失败保留原请求供恢复。

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block content %}<h1>{% if records_query %}借阅记录查询未完成{% elif renewal %}续借未完成{% else %}借出未完成{% endif %}</h1><p role="alert">{{ error.message }}（{{ error.code }}）</p>
+{% block content %}<h1>{{ action }}未完成</h1><p role="alert">{{ error.message }}（{{ error.code }}）</p>
 {% for label,messages in validation_errors %}<p role="alert">{{ label }}：{% for message in messages %}{{ message }} {% endfor %}</p>{% endfor %}
 {% if request.method == 'POST' %}
 <section><h2>恢复本次请求</h2>
@@ -7,9 +7,11 @@
 {% if attempted_id %}<p>请求号 {{ attempted_id }} · <a href="{% url 'request-receipt' attempted_id %}">查询原号收据</a>；未查到仍沿用原号重试。</p>{% endif %}
 {% if operator_choices_unavailable %}<p role="alert">暂无法加载管理员候选，请保留原表单，稍后沿用原号重试。</p>{% endif %}
 <form method="post" action="{{ retry_url }}">{% csrf_token %}{% for key,value in submitted_fields %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
-{% if operator_form %}{{ operator_form.operator_id.as_field_group }}<button>声明管理员并重提本次请求</button>{% else %}<button>原样重试</button>{% endif %}</form>
+{% if operator_form %}{{ operator_form.operator_id.as_field_group }}<button>声明管理员并重提本次请求</button>
+{% elif editable_return_form %}{{ editable_return_form.return_condition.as_field_group }}{{ editable_return_form.damage_note.as_field_group }}<button>更正后提交本次请求</button>
+{% else %}<button>原样重试</button>{% endif %}</form>
 </section>
-{% if renewal %}<p><a href="{% url 'loan-records' %}">返回借阅记录并重新确认</a>；结果不确定时先查询原号收据，勿换号重试。</p>{% else %}<section><h2>独立的新借出</h2><p>仅在确认本次结果后，或确实要办理另一笔独立借出时，才开始新请求。资料变化须重新选择并确认；新请求不能代替结果不确定的原号重试。</p>
+{% if action != '借出' %}<p><a href="{% url back_url %}">返回查询并重新确认</a>；结果不确定时先查询原号收据，勿换号重试。</p>{% else %}<section><h2>独立的新借出</h2><p>仅在确认本次结果后，或确实要办理另一笔独立借出时，才开始新请求。资料变化须重新选择并确认；新请求不能代替结果不确定的原号重试。</p>
 <p><a href="{% url 'loans' %}">开始独立的新借出</a></p></section>{% endif %}
-{% else %}<p><a href="{{ retry_url }}">重试本次查询</a></p><p><a href="{% if records_query %}{% url 'loan-records' %}{% else %}{% url 'loans' %}{% endif %}">返回查询</a></p>{% endif %}
+{% else %}<p><a href="{{ retry_url }}">重试本次查询</a></p><p><a href="{% url back_url %}">返回查询</a></p>{% endif %}
 {% endblock %}

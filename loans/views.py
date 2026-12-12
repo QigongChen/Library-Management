@@ -19,14 +19,18 @@ from library_core.commands import execute
 from library_core.errors import DomainError, invalid
 from library_core.queries import query
 from library_core.serialization import dumps, request_uuid
-from .forms import BorrowForm, html_id
+from .forms import BorrowForm, RenewForm, RepairForm, ReturnForm, html_id
 
 
 COPY_LABELS = {'GOOD': '完好', 'DAMAGED': '破损', 'LOST': '遗失', 'ON_LOAN': '已借出'}
 
 
 def display_time(result):
-    return beijing_time(datetime.fromisoformat(result['as_of'])).strftime('%Y-%m-%d %H:%M:%S')
+    return beijing_display(result['as_of'])
+
+
+def beijing_display(instant):
+    return beijing_time(datetime.fromisoformat(instant)).strftime('%Y-%m-%d %H:%M:%S')
 
 
 def failure(request, error, form=None):
@@ -38,13 +42,23 @@ def failure(request, error, form=None):
         attempted_id = request_uuid(request.POST.get('request_id'))
     except DomainError:
         attempted_id = None
+    name = getattr(request.resolver_match, 'url_name', None)
+    action = {'loan-records': '借阅记录查询', 'loan-renew': '续借',
+              'loan-return': '归还', 'copy-repair': '修复'}.get(name, '借出')
+    back_url = 'copies' if name == 'copy-repair' else 'loans' if action == '借出' else 'loan-records'
     context = {'error': error, 'submitted_fields': fields, 'attempted_id': attempted_id,
-               'records_query': getattr(request.resolver_match, 'url_name', None) == 'loan-records', 'retry_url': request.get_full_path(), 'renewal': getattr(request.resolver_match, 'url_name', None) == 'loan-renew'}
-    if form is not None:
-        labels = {'copy_id': '实体册编号', 'student_id': '学生编号',
-                  'loan_id': '借阅编号', 'request_id': '请求号', 'expected_versions': '资源版本'}
-        context['validation_errors'] = [(labels.get(field, field), messages)
-                                        for field, messages in form.errors.items()]
+               'retry_url': request.get_full_path(), 'action': action, 'back_url': back_url}
+    labels = {'copy_id': '实体册编号', 'student_id': '学生编号', 'loan_id': '借阅编号',
+              'request_id': '请求号', 'expected_versions': '资源版本',
+              'return_condition': '归还状况', 'damage_note': '破损备注'}
+    validation = form.errors if form is not None else error.field_errors
+    editable_fields = {'return_condition', 'damage_note'}
+    if isinstance(form, ReturnForm) and error.code == 'INVALID_INPUT' and editable_fields.intersection(validation):
+        context['editable_return_form'] = form
+        context['submitted_fields'] = [(key, value) for key, value in fields if key not in editable_fields]
+        validation = {key: value for key, value in validation.items() if key not in editable_fields}
+    context['validation_errors'] = [(labels.get(field, field), messages) for field, messages in validation.items()
+                                    if field != 'operator_id' or error.code != 'OPERATOR_REQUIRED']
     if request.method == 'POST' and error.code == 'OPERATOR_REQUIRED':
         context['operator_form'] = OperatorSelectionForm(request.POST)
         context['submitted_fields'] = [(key, value) for key, value in fields if key != 'operator_id']
@@ -124,9 +138,7 @@ def post_loans(request):
     context = build_operator_context(request, request_id=form.cleaned_data['request_id'],
                                      expected_versions=form.cleaned_data['expected_versions'])
     result = execute('BORROW', {field: form.cleaned_data[field] for field in ('copy_id','student_id')}, context)
-    response = HttpResponse(status=303)
-    response['Location'] = reverse('request-receipt', args=[result['request_id']])
-    return response
+    return receipt_redirect(result)
 
 
 @never_cache
@@ -141,6 +153,12 @@ def records(request):
             if field in filters:
                 filters[field] = html_id(filters[field])
         result = query('loans', filters, request.user)
+        for item in result['items']:
+            if item['status'] == 'RETURNED' and item['ended_at']:
+                ended_at = beijing_time(datetime.fromisoformat(item['ended_at']))
+                item['ended_at_display'] = ended_at.strftime('%Y-%m-%d %H:%M:%S')
+                item['returned_late'] = ended_at.date() > date.fromisoformat(item['due_on'])
+                item['return_condition_display'] = COPY_LABELS.get(item['return_condition'])
         return render(request, 'loans/records.html', {'listing': result, 'statuses': [('ACTIVE','在借'),('RETURNED','已归还'),('LOST','遗失'),('VOIDED','已撤销')], 'display_time': display_time(result), 'filters': request.GET.dict(),
             'next_url': '?' + urlencode(dict(request.GET.dict(), page=result['page']+1)) if result['page']*result['page_size'] < result['total'] else None,
             'previous_url': '?' + urlencode(dict(request.GET.dict(), page=result['page']-1)) if result['page'] > 1 else None})
@@ -152,30 +170,68 @@ def records(request):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def renew(request, loan_id):
-    from .forms import RenewForm
+    return confirm_operation(request, loan_id, 'RENEW', 'loan_id', RenewForm)
+
+
+@never_cache
+@login_required
+@require_http_methods(['GET', 'POST'])
+def return_loan(request, loan_id):
+    return confirm_operation(request, loan_id, 'RETURN', 'loan_id', ReturnForm,
+                             payload_fields=('return_condition', 'damage_note'))
+
+
+@never_cache
+@login_required
+@require_http_methods(['GET', 'POST'])
+def repair(request, copy_id):
+    return confirm_operation(request, copy_id, 'REPAIR', 'copy_id', RepairForm)
+
+
+def confirm_operation(request, path_id, command, id_field, form_class, *, payload_fields=()):
     try:
-        identifier = html_id(loan_id)
+        identifier = html_id(path_id)
         if request.method == 'GET':
             if request.GET:
                 raise invalid('确认页不接受额外参数。')
-            result = query('renew_form', {'loan_id': identifier}, request.user)
-            form = RenewForm(initial={'loan_id': identifier, 'expected_versions': dumps(result['versions'])})
-            return render(request, 'loans/renew.html', {'snapshot': result, 'form': form, 'display_time': display_time(result)})
+            action = command.lower()
+            result = query(f'{action}_form', {id_field: identifier}, request.user)
+            form = form_class(initial={id_field: identifier, 'expected_versions': dumps(result['versions'])})
+            return render(request, f'loans/{action}.html', {'snapshot': result, 'form': form,
+                'display_time': display_time(result), 'copy_condition': COPY_LABELS[result['copy']['condition']]})
         build_operator_context(request, request_id=request.POST.get('request_id'), expected_versions={})
-        allowed = {'csrfmiddlewaretoken', 'loan_id', 'operator_id', 'request_id', 'expected_versions'}
-        if set(request.POST) - allowed or any(len(request.POST.getlist(key)) != 1 for key in request.POST):
+        allowed = {'csrfmiddlewaretoken', *form_class.base_fields}
+        if request.FILES or set(request.POST) - allowed or any(len(request.POST.getlist(key)) != 1 for key in request.POST):
             raise invalid('字段未知或重复。')
-        form = RenewForm(request.POST)
+        form = form_class(request.POST)
         if not form.is_valid():
             return failure(request, invalid('请检查提交资料。'), form)
-        if form.cleaned_data['loan_id'] != identifier:
-            raise invalid('借阅编号与地址不一致。')
+        if form.cleaned_data[id_field] != identifier:
+            label = '借阅编号' if id_field == 'loan_id' else '实体册编号'
+            raise invalid(f'{label}与地址不一致。', field=id_field)
         context = build_operator_context(request, request_id=form.cleaned_data['request_id'], expected_versions=form.cleaned_data['expected_versions'])
-        result = execute('RENEW', {'loan_id': identifier}, context)
-        response = HttpResponse(status=303)
-        response['Location'] = reverse('request-receipt', args=[result['request_id']])
-        return response
+        payload = {field: form.cleaned_data[field] for field in (id_field, *payload_fields)}
+        try:
+            result = execute(command, payload, context)
+        except DomainError as error:
+            if command == 'RETURN' and error.code == 'INVALID_INPUT' and error.field_errors:
+                for field, messages in error.field_errors.items():
+                    form.add_error(field, messages)
+                return failure(request, error, form)
+            raise
+        return receipt_redirect(result)
     except (AuthenticationRequired, OperatorRequired) as error:
         return failure(request, DomainError(error.code, error.message, field_errors=error.field_errors))
     except DomainError as error:
         return failure(request, error)
+    except DatabaseError as error:
+        code = getattr(error.__cause__, 'sqlite_errorcode', None)
+        busy = isinstance(error, OperationalError) and code is not None and code & 0xff in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+        return failure(request, DomainError('BUSY' if busy else 'INTERNAL_ERROR',
+            '暂未完成，请保留原请求号重试。', status=503 if busy else 500, retryable=busy))
+
+
+def receipt_redirect(result):
+    response = HttpResponse(status=303)
+    response['Location'] = reverse('request-receipt', args=[result['request_id']])
+    return response
