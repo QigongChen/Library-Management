@@ -26,11 +26,11 @@ development_status:
   2-5-登记遗失并结束借阅: review
   epic-2-retrospective: optional
 
-  epic-3: in-progress
+  epic-3: done
   3-1-查询图书与学生的借阅历史: done
-  3-2-查看撤销依赖和阻断原因: review
+  3-2-查看撤销依赖和阻断原因: done
   3-3-逐笔撤销借阅和册况操作: done
-  3-4-撤销错误建档并重新登记同一对象: review
+  3-4-撤销错误建档并重新登记同一对象: done
   epic-3-retrospective: optional
 
   epic-4: in-progress
@@ -73,3 +73,5 @@ story_location: _bmad-output/implementation-artifacts
 
 # 2026-12-12：Story 3.3 人工验收通过，3.3转done，E3完成3/4。
 # 2026-12-12：Story 3.4 实现完成（建档纳入逐笔撤销、registration_preview、同一对象重登与页面）；三路评审22条逐项处置（修复11条），catalog/students/history 168项、全量329项测试通过；规格in-review、冲刺review等待人工验收。未新增迁移、未撤销UNDO、未推送。
+
+# 2026-12-12：用户确认Story3.2、Story3.4人工验收通过，3.2/3.4转done；E3四张故事全部done，epic-3转done（回顾仍optional）。E2剩2.5、E4剩4.1/4.2均为review待验收。本轮仅同步记录，不重跑测试。

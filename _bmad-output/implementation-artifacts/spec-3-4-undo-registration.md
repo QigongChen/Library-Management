@@ -2,7 +2,7 @@
 title: '3.4 撤销错误建档并重新登记同一对象'
 type: 'feature'
 created: '2026-12-12'
-status: 'in-review'
+status: 'done'
 baseline_commit: 'bd4db9797a86de459e54ddac4c280802308651f1'
 route: 'dispatch'
 review_loop_iteration: 0
