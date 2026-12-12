@@ -18,12 +18,12 @@ development_status:
   1-4-登记并查询学生: done
   epic-1-retrospective: optional
 
-  epic-2: in-progress
+  epic-2: done
   2-1-借出可借实体册: done
   2-2-看懂借阅资格拒绝原因: done
   2-3-按规则续借一次: done
   2-4-归还图书并登记破损修复: done
-  2-5-登记遗失并结束借阅: review
+  2-5-登记遗失并结束借阅: done
   epic-2-retrospective: optional
 
   epic-3: done
@@ -33,11 +33,11 @@ development_status:
   3-4-撤销错误建档并重新登记同一对象: done
   epic-3-retrospective: done
 
-  epic-4: in-progress
-  4-1-查询当前逾期名单并人工提醒: review
-  4-2-核对首页四项统计与库存明细: review
+  epic-4: done
+  4-1-查询当前逾期名单并人工提醒: done
+  4-2-核对首页四项统计与库存明细: done
   epic-4-retrospective: optional
-last_updated: 12-12-2026 17:55
+last_updated: 12-12-2026 18:15
 project_key: NOKEY
 story_location: _bmad-output/implementation-artifacts
 
@@ -75,6 +75,8 @@ story_location: _bmad-output/implementation-artifacts
 # 2026-12-12：Story 3.4 实现完成（建档纳入逐笔撤销、registration_preview、同一对象重登与页面）；三路评审22条逐项处置（修复11条），catalog/students/history 168项、全量329项测试通过；规格in-review、冲刺review等待人工验收。未新增迁移、未撤销UNDO、未推送。
 
 # 2026-12-12：用户确认Story3.2、Story3.4人工验收通过，3.2/3.4转done；E3四张故事全部done，epic-3转done（回顾仍optional）。E2剩2.5、E4剩4.1/4.2均为review待验收。本轮仅同步记录，不重跑测试。
+
+# 2026-12-12：用户确认Story2.5、Story4.1、Story4.2人工验收完毕，三张转done；E2五张故事全部done、epic-2转done；E4两张故事全部done、epic-4转done。至此E1～E4共15张故事全部done，剩余仅为E2/E4回顾(optional)与E3回顾遗留的7条文档/技术债action_items。本轮仅同步记录，不重跑测试。
 action_items:
   - id: "epic-3-retro-item-1-给-spec-3-2-与-spec-3-3-加已被后续故事取代的注记"
     epic: 3

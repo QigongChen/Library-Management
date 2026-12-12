@@ -2,7 +2,7 @@
 title: 'Story 4.2 核对首页四项统计与库存明细'
 type: 'feature'
 created: '2026-12-12'
-status: 'in-review'
+status: 'done'
 route: 'oneshot'
 review_loop_iteration: 0
 baseline_commit: '4e7f67c3edb33ae6767ab7d80452491a8995f24e'
