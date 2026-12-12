@@ -1,0 +1,249 @@
+Creating test database for alias 'default' ('C:\Users\ycqg\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{416ba0ef-31a1-4be9-903b-7d2e972a6897}\Temp\library-tests-29520.sqlite3')...
+
+Destroying old test database for alias 'default' ('C:\Users\ycqg\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{416ba0ef-31a1-4be9-903b-7d2e972a6897}\Temp\library-tests-29520.sqlite3')...
+
+Found 182 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: messages, staticfiles
+  Apply all migrations: accounts, auth, catalog, contenttypes, library_core, loans, sessions, students
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying accounts.0001_initial... OK
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying catalog.0001_initial... OK
+  Applying library_core.0001_initial... OK
+  Applying students.0001_initial... OK
+  Applying students.0002_student_is_effective_alter_student_class_name... OK
+  Applying loans.0001_initial... OK
+test_initialization_hashes_password_and_creates_only_normal_account (accounts.tests.test_auth.InitializeAccountTests.test_initialization_hashes_password_and_creates_only_normal_account) ... ok
+test_invalid_initialization_leaves_no_account (accounts.tests.test_auth.InitializeAccountTests.test_invalid_initialization_leaves_no_account) ... ok
+test_noninteractive_password_warning_aborts_before_fallback_input (accounts.tests.test_auth.InitializeAccountTests.test_noninteractive_password_warning_aborts_before_fallback_input) ... ok
+test_normalized_equivalent_retry_preserves_password (accounts.tests.test_auth.InitializeAccountTests.test_normalized_equivalent_retry_preserves_password) ... ok
+test_retry_never_prompts_or_overwrites_existing_password (accounts.tests.test_auth.InitializeAccountTests.test_retry_never_prompts_or_overwrites_existing_password) ... ok
+test_authentication_precedes_identity_and_logout_rejects_stale_cookie (accounts.tests.test_operator_context.OperatorContextTests.test_authentication_precedes_identity_and_logout_rejects_stale_cookie) ... ok
+test_bound_operator_field_partial_renders_required_and_invalid_choice_errors (accounts.tests.test_operator_context.OperatorContextTests.test_bound_operator_field_partial_renders_required_and_invalid_choice_errors) ... ok
+test_context_and_snapshot_are_immutable_and_recheck_active_candidate (accounts.tests.test_operator_context.OperatorContextTests.test_context_and_snapshot_are_immutable_and_recheck_active_candidate) ... ok
+test_csrf_missing_and_forged_tokens_do_not_call_execute (accounts.tests.test_operator_context.OperatorContextTests.test_csrf_missing_and_forged_tokens_do_not_call_execute) ... ok
+test_invalid_ids_never_call_execute_and_do_not_write (accounts.tests.test_operator_context.OperatorContextTests.test_invalid_ids_never_call_execute_and_do_not_write) ... ok
+test_rendered_field_has_no_default_and_submits_actual_csrf_and_identity (accounts.tests.test_operator_context.OperatorContextTests.test_rendered_field_has_no_default_and_submits_actual_csrf_and_identity) ... ok
+test_server_clock_is_aware_utc_and_beijing_crosses_date (accounts.tests.test_operator_context.OperatorContextTests.test_server_clock_is_aware_utc_and_beijing_crosses_date) ... ok
+test_snapshot_rejects_deleted_operator_or_inactive_account (accounts.tests.test_operator_context.OperatorContextTests.test_snapshot_rejects_deleted_operator_or_inactive_account) ... ok
+test_snapshot_reloads_account_after_database_deactivation (accounts.tests.test_operator_context.OperatorContextTests.test_snapshot_reloads_account_after_database_deactivation) ... ok
+test_snapshot_reloads_account_after_database_deletion (accounts.tests.test_operator_context.OperatorContextTests.test_snapshot_reloads_account_after_database_deletion) ... ok
+test_test_double_is_not_registered_in_production (accounts.tests.test_operator_context.OperatorContextTests.test_test_double_is_not_registered_in_production) ... ok
+test_two_windows_same_session_keep_explicit_identity_and_ignore_forged_snapshot (accounts.tests.test_operator_context.OperatorContextTests.test_two_windows_same_session_keep_explicit_identity_and_ignore_forged_snapshot) ... ok
+test_add_second_candidate_with_new_only_or_existing_plus_new_preserves_old_data (accounts.tests.test_operators.InitializeOperatorsTests.test_add_second_candidate_with_new_only_or_existing_plus_new_preserves_old_data) ... ok
+test_bad_configs_reject_entire_batch (accounts.tests.test_operators.InitializeOperatorsTests.test_bad_configs_reject_entire_batch) ... ok
+test_conflicting_old_data_does_not_partially_create (accounts.tests.test_operators.InitializeOperatorsTests.test_conflicting_old_data_does_not_partially_create) ... ok
+test_escaped_lone_surrogates_reject_entire_batch (accounts.tests.test_operators.InitializeOperatorsTests.test_escaped_lone_surrogates_reject_entire_batch) ... ok
+test_existing_and_new_total_includes_inactive (accounts.tests.test_operators.InitializeOperatorsTests.test_existing_and_new_total_includes_inactive) ... ok
+test_form_only_lists_active_candidates_and_requires_explicit_choice (accounts.tests.test_operators.InitializeOperatorsTests.test_form_only_lists_active_candidates_and_requires_explicit_choice) ... ok
+test_initialization_trims_strings_preserves_zeroes_and_retry_preserves_account (accounts.tests.test_operators.InitializeOperatorsTests.test_initialization_trims_strings_preserves_zeroes_and_retry_preserves_account) ... ok
+test_invalid_file_and_json (accounts.tests.test_operators.InitializeOperatorsTests.test_invalid_file_and_json) ... ok
+test_lengths_at_limits_are_valid (accounts.tests.test_operators.InitializeOperatorsTests.test_lengths_at_limits_are_valid) ... ok
+test_retry_does_not_reactivate (accounts.tests.test_operators.InitializeOperatorsTests.test_retry_does_not_reactivate) ... ok
+test_utf8_bom_config_initializes_successfully (accounts.tests.test_operators.InitializeOperatorsTests.test_utf8_bom_config_initializes_successfully) ... ok
+test_anonymous_and_invalid_session_pages_and_direct_guard (accounts.tests.test_auth.AuthenticationTests.test_anonymous_and_invalid_session_pages_and_direct_guard) ... ok
+test_direct_guard_contract (accounts.tests.test_auth.AuthenticationTests.test_direct_guard_contract) ... ok
+test_expired_session_rejected_by_page_and_guard (accounts.tests.test_auth.AuthenticationTests.test_expired_session_rejected_by_page_and_guard) ... ok
+test_inactive_account_has_same_generic_rejection (accounts.tests.test_auth.AuthenticationTests.test_inactive_account_has_same_generic_rejection) ... ok
+test_login_requires_real_csrf (accounts.tests.test_auth.AuthenticationTests.test_login_requires_real_csrf) ... ok
+test_logout_ignores_post_and_query_next_destinations (accounts.tests.test_auth.AuthenticationTests.test_logout_ignores_post_and_query_next_destinations) ... ok
+test_logout_methods_csrf_and_cookie_replay (accounts.tests.test_auth.AuthenticationTests.test_logout_methods_csrf_and_cookie_replay) ... ok
+test_next_rejects_external_and_accepts_local (accounts.tests.test_auth.AuthenticationTests.test_next_rejects_external_and_accepts_local) ... ok
+test_no_admin_or_business_routes_and_local_stylesheet (accounts.tests.test_auth.AuthenticationTests.test_no_admin_or_business_routes_and_local_stylesheet) ... ok
+test_rejected_credentials_do_not_disclose_account_or_echo_password (accounts.tests.test_auth.AuthenticationTests.test_rejected_credentials_do_not_disclose_account_or_echo_password) ... ok
+test_rendered_home_logout_form_submits_its_actual_csrf_token (accounts.tests.test_auth.AuthenticationTests.test_rendered_home_logout_form_submits_its_actual_csrf_token) ... ok
+test_valid_login_associates_account_and_rotates_session (accounts.tests.test_auth.AuthenticationTests.test_valid_login_associates_account_and_rotates_session) ... ok
+test_password_hash_is_computed_before_write_transaction (accounts.tests.test_auth.InitializeAccountTransactionTests.test_password_hash_is_computed_before_write_transaction) ... ok
+test_empty_file_migration_and_repeat_initialization (accounts.tests.test_operators.OperatorFileDatabaseTests.test_empty_file_migration_and_repeat_initialization) ... ok
+test_commit_busy_after_receipt_insert_rolls_back_all_and_retries_same_uuid (catalog.tests.test_concurrency.CatalogConcurrencyTests.test_commit_busy_after_receipt_insert_rolls_back_all_and_retries_same_uuid) ... ok
+test_copies_count_and_items_are_one_snapshot_during_concurrent_insert (catalog.tests.test_concurrency.CatalogConcurrencyTests.test_copies_count_and_items_are_one_snapshot_during_concurrent_insert) ... ok
+test_different_uuids_same_copy_exactly_one_success (catalog.tests.test_concurrency.CatalogConcurrencyTests.test_different_uuids_same_copy_exactly_one_success) ... ok
+test_five_second_lock_timeout_returns_busy_then_original_id_succeeds (catalog.tests.test_concurrency.CatalogConcurrencyTests.test_five_second_lock_timeout_returns_busy_then_original_id_succeeds) ... ok
+test_same_uuid_same_content_returns_one_receipt (catalog.tests.test_concurrency.CatalogConcurrencyTests.test_same_uuid_same_content_returns_one_receipt) ... ok
+test_http_registration_receipt_query_persist_after_process_restart (catalog.tests.test_restart.CatalogRestartTests.test_http_registration_receipt_query_persist_after_process_restart) ... ok
+test_all_empty_overlength_and_nonstring_fields_rejected_without_writes (catalog.tests.test_services.CatalogServicesTests.test_all_empty_overlength_and_nonstring_fields_rejected_without_writes) ... ok
+test_copies_projection_filters_and_ineffective_exclusion (catalog.tests.test_services.CatalogServicesTests.test_copies_projection_filters_and_ineffective_exclusion) ... ok
+test_database_condition_and_positive_version_constraints (catalog.tests.test_services.CatalogServicesTests.test_database_condition_and_positive_version_constraints) ... ok
+test_direct_auth_and_invalid_operator_rejected_without_writes (catalog.tests.test_services.CatalogServicesTests.test_direct_auth_and_invalid_operator_rejected_without_writes) ... ok
+test_duplicate_including_ineffective_rejected_same_title_other_code_independent (catalog.tests.test_services.CatalogServicesTests.test_duplicate_including_ineffective_rejected_same_title_other_code_independent) ... ok
+test_exact_lengths_trimmed_and_leading_zeroes_preserved (catalog.tests.test_services.CatalogServicesTests.test_exact_lengths_trimmed_and_leading_zeroes_preserved) ... ok
+test_idempotency_exact_payload_and_versions_and_operator (catalog.tests.test_services.CatalogServicesTests.test_idempotency_exact_payload_and_versions_and_operator) ... ok
+test_new_registration_requires_empty_versions (catalog.tests.test_services.CatalogServicesTests.test_new_registration_requires_empty_versions) ... ok
+test_page_numeric_string_and_integer_range_boundaries_match (catalog.tests.test_services.CatalogServicesTests.test_page_numeric_string_and_integer_range_boundaries_match) ... ok
+test_pagination_defaults_cap_and_invalid_unknown_filters (catalog.tests.test_services.CatalogServicesTests.test_pagination_defaults_cap_and_invalid_unknown_filters) ... ok
+test_projection_future_loan_order_is_only_pure_projection (catalog.tests.test_services.CatalogServicesTests.test_projection_future_loan_order_is_only_pure_projection) ... ok
+test_register_audits_exact_business_fields_and_utc_identity (catalog.tests.test_services.CatalogServicesTests.test_register_audits_exact_business_fields_and_utc_identity) ... ok
+test_state_operation_resource_receipt_faults_rollback_and_original_id_retries (catalog.tests.test_services.CatalogServicesTests.test_state_operation_resource_receipt_faults_rollback_and_original_id_retries) ... ok
+test_unrelated_integrity_error_remains_internal (catalog.tests.test_services.CatalogServicesTests.test_unrelated_integrity_error_remains_internal) ... ok
+test_anonymous_expired_invalid_and_logout_sessions_cannot_read_or_write (catalog.tests.test_views.CatalogViewTests.test_anonymous_expired_invalid_and_logout_sessions_cannot_read_or_write) ... ok
+test_auth_revoked_between_request_and_service_redirects_to_login (catalog.tests.test_views.CatalogViewTests.test_auth_revoked_between_request_and_service_redirects_to_login) ... ok
+test_busy_feedback_preserves_request_and_does_not_query_business (catalog.tests.test_views.CatalogViewTests.test_busy_feedback_preserves_request_and_does_not_query_business) ... ok
+test_display_fixed_beijing_time_and_midnight_under_utc_settings (catalog.tests.test_views.CatalogViewTests.test_display_fixed_beijing_time_and_midnight_under_utc_settings) ... ok
+test_exclusive_lock_before_context_returns_original_form_without_execute (catalog.tests.test_views.CatalogViewTests.test_exclusive_lock_before_context_returns_original_form_without_execute) ... ok
+test_field_errors_duplicate_and_refresh_preserve_original_request (catalog.tests.test_views.CatalogViewTests.test_field_errors_duplicate_and_refresh_preserve_original_request) ... ok
+test_missing_invalid_operator_csrf_and_extra_fields_have_no_side_effect (catalog.tests.test_views.CatalogViewTests.test_missing_invalid_operator_csrf_and_extra_fields_have_no_side_effect) ... ok
+test_padded_full_length_form_submits_without_browser_truncation (catalog.tests.test_views.CatalogViewTests.test_padded_full_length_form_submits_without_browser_truncation) ... ok
+test_preexecute_database_faults_use_db_free_retry_form (catalog.tests.test_views.CatalogViewTests.test_preexecute_database_faults_use_db_free_retry_form) ... ok
+test_query_filters_and_escaped_content_no_future_routes (catalog.tests.test_views.CatalogViewTests.test_query_filters_and_escaped_content_no_future_routes) ... ok
+test_receipt_account_isolation_unknown_and_filter_validation (catalog.tests.test_views.CatalogViewTests.test_receipt_account_isolation_unknown_and_filter_validation) ... ok
+test_receipt_notfound_and_transient_failure_keep_same_get_retry (catalog.tests.test_views.CatalogViewTests.test_receipt_notfound_and_transient_failure_keep_same_get_retry) ... ok
+test_rendered_form_csrf_identity_hidden_fields_and_navigation (catalog.tests.test_views.CatalogViewTests.test_rendered_form_csrf_identity_hidden_fields_and_navigation) ... ok
+test_rendered_pagination_preserves_filters_sizes_order_and_labels (catalog.tests.test_views.CatalogViewTests.test_rendered_pagination_preserves_filters_sizes_order_and_labels) ... ok
+test_retry_same_form_returns_same_receipt_and_conflict_keeps_id_no_list (catalog.tests.test_views.CatalogViewTests.test_retry_same_form_returns_same_receipt_and_conflict_keeps_id_no_list) ... ok
+test_two_windows_submit_explicit_distinct_identity (catalog.tests.test_views.CatalogViewTests.test_two_windows_submit_explicit_distinct_identity) ... ok
+test_accounts_have_separate_request_ids_and_receipts (library_core.tests.test_core.CoreTests.test_accounts_have_separate_request_ids_and_receipts) ... ok
+test_audit_is_append_only_and_identity_references_are_protected (library_core.tests.test_core.CoreTests.test_audit_is_append_only_and_identity_references_are_protected) ... ok
+test_basic_validation_and_domain_rejections_do_not_write (library_core.tests.test_core.CoreTests.test_basic_validation_and_domain_rejections_do_not_write) ... ok
+test_faults_after_state_before_operation_after_operation_and_before_receipt_rollback (library_core.tests.test_core.CoreTests.test_faults_after_state_before_operation_after_operation_and_before_receipt_rollback) ... ok
+test_identity_precedence_and_lock_inside_revalidation (library_core.tests.test_core.CoreTests.test_identity_precedence_and_lock_inside_revalidation) ... ok
+test_lock_timeout_is_busy_and_same_id_can_retry (library_core.tests.test_core.CoreTests.test_lock_timeout_is_busy_and_same_id_can_retry) ... ok
+test_no_product_policy_is_registered_on_import (library_core.tests.test_core.CoreTests.test_no_product_policy_is_registered_on_import) ... ok
+test_positional_upsert_cannot_overwrite_audit_or_receipt (library_core.tests.test_core.CoreTests.test_positional_upsert_cannot_overwrite_audit_or_receipt) ... ok
+test_query_authentication_and_filter_boundary (library_core.tests.test_core.CoreTests.test_query_authentication_and_filter_boundary) ... ok
+test_query_clock_snapshot_and_no_lazy_output (library_core.tests.test_core.CoreTests.test_query_clock_snapshot_and_no_lazy_output) ... Query failure
+Traceback (most recent call last):
+  File "D:\qigongchen\Library-Management\library_core\queries.py", line 34, in query
+    return _query(name, filters, authenticated_account)
+  File "D:\qigongchen\Library-Management\library_core\queries.py", line 67, in _query
+    raise ValueError('Invalid query output') from None
+ValueError: Invalid query output
+ok
+test_query_runtime_malformed_output_and_stored_receipt_are_internal (library_core.tests.test_core.CoreTests.test_query_runtime_malformed_output_and_stored_receipt_are_internal) ... ok
+test_read_alias_same_file_deferred_query_only_and_migrations_blocked (library_core.tests.test_core.CoreTests.test_read_alias_same_file_deferred_query_only_and_migrations_blocked) ... ok
+test_real_independent_connection_concurrent_commands (library_core.tests.test_core.CoreTests.test_real_independent_connection_concurrent_commands) ... ok
+test_replay_checks_receipt_before_policy_and_identity_names_are_not_digest (library_core.tests.test_core.CoreTests.test_replay_checks_receipt_before_policy_and_identity_names_are_not_digest) ... ok
+test_server_output_failures_are_internal_and_rollback (library_core.tests.test_core.CoreTests.test_server_output_failures_are_internal_and_rollback) ... ok
+test_structured_database_constraints (library_core.tests.test_core.CoreTests.test_structured_database_constraints) ... ok
+test_success_snapshots_and_receipt_exact_contract (library_core.tests.test_core.CoreTests.test_success_snapshots_and_receipt_exact_contract) ... ok
+test_unrelated_integrity_failure_is_internal_not_duplicate (library_core.tests.test_core.CoreTests.test_unrelated_integrity_failure_is_internal_not_duplicate) ... ok
+test_canonical_json_preserves_content_and_rejects_non_json (library_core.tests.test_core.SerializationTests.test_canonical_json_preserves_content_and_rejects_non_json) ... ok
+test_json_objects_reject_duplicates_constants_arrays_and_surrogates (library_core.tests.test_core.SerializationTests.test_json_objects_reject_duplicates_constants_arrays_and_surrogates) ... ok
+test_uuid_and_version_shapes (library_core.tests.test_core.SerializationTests.test_uuid_and_version_shapes) ... ok
+test_fresh_file_and_prior_schema_copy_upgrade_persist (library_core.tests.test_file_database.FileMigrationTests.test_fresh_file_and_prior_schema_copy_upgrade_persist) ... ok
+test_ac_fixed_december_ninth_fourteen_days (loans.tests.test_borrow.BorrowServicesTests.test_ac_fixed_december_ninth_fourteen_days) ... ok
+test_conditions_active_limit_overdue_and_due_today (loans.tests.test_borrow.BorrowServicesTests.test_conditions_active_limit_overdue_and_due_today) ... ok
+test_database_constraints (loans.tests.test_borrow.BorrowServicesTests.test_database_constraints) ... ok
+test_dates_before_beijing_midnight (loans.tests.test_borrow.BorrowServicesTests.test_dates_before_beijing_midnight) ... ok
+test_ended_past_due_loans_do_not_consume_quota_or_current_overdue (loans.tests.test_borrow.BorrowServicesTests.test_ended_past_due_loans_do_not_consume_quota_or_current_overdue) ... ok
+test_failure_after_every_write_rolls_back_same_id_retry (loans.tests.test_borrow.BorrowServicesTests.test_failure_after_every_write_rolls_back_same_id_retry) ... ok
+test_identity_and_operator_snapshot_replay_conflict (loans.tests.test_borrow.BorrowServicesTests.test_identity_and_operator_snapshot_replay_conflict) ... ok
+test_missing_ineffective_resources_before_version (loans.tests.test_borrow.BorrowServicesTests.test_missing_ineffective_resources_before_version) ... ok
+test_normal_snapshot_dates_versions_receipt_and_replay (loans.tests.test_borrow.BorrowServicesTests.test_normal_snapshot_dates_versions_receipt_and_replay) ... ok
+test_real_query_projections_and_confirmation (loans.tests.test_borrow.BorrowServicesTests.test_real_query_projections_and_confirmation) ... ok
+test_strict_payload_and_versions (loans.tests.test_borrow.BorrowServicesTests.test_strict_payload_and_versions) ... ok
+test_actual_three_steps_confirmation_post_receipt_projection_and_logout (loans.tests.test_borrow.BorrowViewTests.test_actual_three_steps_confirmation_post_receipt_projection_and_logout) ... ok
+test_identity_csrf_unknown_dates_stale_and_exact_failure_form_retry (loans.tests.test_borrow.BorrowViewTests.test_identity_csrf_unknown_dates_stale_and_exact_failure_form_retry) ... ok
+test_missing_operator_corrected_with_original_fields_and_real_csrf (loans.tests.test_borrow.BorrowViewTests.test_missing_operator_corrected_with_original_fields_and_real_csrf) ... ok
+test_pagination_filters_preserve_copy_and_repeated_unknown_ids_rejected (loans.tests.test_borrow.BorrowViewTests.test_pagination_filters_preserve_copy_and_repeated_unknown_ids_rejected) ... ok
+test_selection_and_confirmation_beijing_timestamp_and_condition_labels (loans.tests.test_borrow.BorrowViewTests.test_selection_and_confirmation_beijing_timestamp_and_condition_labels) ... ok
+test_validation_messages_and_db_free_transient_retry_and_choice_fallback (loans.tests.test_borrow.BorrowViewTests.test_validation_messages_and_db_free_transient_retry_and_choice_fallback) ... ok
+test_commit_busy_rolls_back_everything_then_same_uuid_retry (loans.tests.test_concurrency.BorrowConcurrencyTests.test_commit_busy_rolls_back_everything_then_same_uuid_retry) ... ok
+test_confirmation_keeps_copy_student_and_versions_in_one_snapshot (loans.tests.test_concurrency.BorrowConcurrencyTests.test_confirmation_keeps_copy_student_and_versions_in_one_snapshot) ... ok
+test_distinct_students_same_copy_race (loans.tests.test_concurrency.BorrowConcurrencyTests.test_distinct_students_same_copy_race) ... ok
+test_distinct_students_same_copy_waiter_domain_refusal (loans.tests.test_concurrency.BorrowConcurrencyTests.test_distinct_students_same_copy_waiter_domain_refusal) ... ok
+test_last_slot_race (loans.tests.test_concurrency.BorrowConcurrencyTests.test_last_slot_race) ... ok
+test_last_slot_waiter_enters_domain_with_predicted_current_versions (loans.tests.test_concurrency.BorrowConcurrencyTests.test_last_slot_waiter_enters_domain_with_predicted_current_versions) ... ok
+test_locked_database_busy_then_same_uuid_retry (loans.tests.test_concurrency.BorrowConcurrencyTests.test_locked_database_busy_then_same_uuid_retry) ... ok
+test_same_copy_race (loans.tests.test_concurrency.BorrowConcurrencyTests.test_same_copy_race) ... ok
+test_same_copy_waiter_enters_domain_with_predicted_current_versions (loans.tests.test_concurrency.BorrowConcurrencyTests.test_same_copy_waiter_enters_domain_with_predicted_current_versions) ... ok
+test_active_filter_today_boundary_and_limit (loans.tests.test_eligibility.EligibilityTests.test_active_filter_today_boundary_and_limit) ... ok
+test_multiple_overdue_preview_and_http_refusal_match_without_writes (loans.tests.test_eligibility.EligibilityTests.test_multiple_overdue_preview_and_http_refusal_match_without_writes) ... ok
+test_other_window_fills_limit_old_form_then_fresh_form_refused (loans.tests.test_eligibility.EligibilityTests.test_other_window_fills_limit_old_form_then_fresh_form_refused) ... ok
+test_real_preview_pages_and_expired_identity_hide_dates (loans.tests.test_eligibility.EligibilityTests.test_real_preview_pages_and_expired_identity_hide_dates) ... ok
+test_real_projection_and_confirmation_sort_dates_and_keep_duplicates (loans.tests.test_eligibility.EligibilityTests.test_real_projection_and_confirmation_sort_dates_and_keep_duplicates) ... ok
+test_write_core_blocks_after_next_beijing_midnight (loans.tests.test_eligibility.EligibilityTests.test_write_core_blocks_after_next_beijing_midnight) ... ok
+test_populated_e1_copy_upgrade_and_borrow_across_processes (loans.tests.test_persistence.BorrowMigrationTests.test_populated_e1_copy_upgrade_and_borrow_across_processes) ... ok
+test_fresh_process_receipt_query_and_original_uuid_replay (loans.tests.test_renew.RenewRestartTests.test_fresh_process_receipt_query_and_original_uuid_replay) ... ok
+test_beijing_midnight_and_full_limit (loans.tests.test_renew.RenewTests.test_beijing_midnight_and_full_limit) ... ok
+test_domain_order_and_full_rollback (loans.tests.test_renew.RenewTests.test_domain_order_and_full_rollback) ... ok
+test_failure_after_each_write_rolls_back (loans.tests.test_renew.RenewTests.test_failure_after_each_write_rolls_back) ... ok
+test_file_database_lock_and_commit_busy_retry (loans.tests.test_renew.RenewTests.test_file_database_lock_and_commit_busy_retry) ... ok
+test_mixed_students_list_matches_single_renewal_eligibility (loans.tests.test_renew.RenewTests.test_mixed_students_list_matches_single_renewal_eligibility) ... ok
+test_payload_identity_versions_and_invalidated_resources (loans.tests.test_renew.RenewTests.test_payload_identity_versions_and_invalidated_resources) ... ok
+test_real_http_csrf_retry_and_logout (loans.tests.test_renew.RenewTests.test_real_http_csrf_retry_and_logout) ... ok
+test_records_filters_and_edge_projections (loans.tests.test_renew.RenewTests.test_records_filters_and_edge_projections) ... ok
+test_success_exact_audit_and_idempotency (loans.tests.test_renew.RenewTests.test_success_exact_audit_and_idempotency) ... ok
+test_two_independent_connections_only_one_renewal (loans.tests.test_renew.RenewTests.test_two_independent_connections_only_one_renewal) ... ok
+test_http_registration_receipt_query_persist_after_process_restart (loans.tests.test_restart.BorrowHttpRestartTests.test_http_registration_receipt_query_persist_after_process_restart) ... ok
+test_commit_busy_after_receipt_insert_rolls_back_all_and_retries_same_uuid (students.tests.test_concurrency.StudentConcurrencyTests.test_commit_busy_after_receipt_insert_rolls_back_all_and_retries_same_uuid) ... ok
+test_different_uuids_same_student_exactly_one_success (students.tests.test_concurrency.StudentConcurrencyTests.test_different_uuids_same_student_exactly_one_success) ... ok
+test_five_second_lock_timeout_returns_busy_then_original_id_succeeds (students.tests.test_concurrency.StudentConcurrencyTests.test_five_second_lock_timeout_returns_busy_then_original_id_succeeds) ... ok
+test_same_uuid_same_content_returns_one_receipt (students.tests.test_concurrency.StudentConcurrencyTests.test_same_uuid_same_content_returns_one_receipt) ... ok
+test_students_count_and_items_are_one_snapshot_during_concurrent_insert (students.tests.test_concurrency.StudentConcurrencyTests.test_students_count_and_items_are_one_snapshot_during_concurrent_insert) ... ok
+test_catalog_baseline_copy_upgrade_and_fresh_database (students.tests.test_migrations.StudentMigrationTests.test_catalog_baseline_copy_upgrade_and_fresh_database) ... ok
+test_original_archive_matches_manifest (students.tests.test_migrations.StudentMigrationTests.test_original_archive_matches_manifest) ... ok
+test_populated_original_student_schema_upgrade_preserves_values (students.tests.test_migrations.StudentMigrationTests.test_populated_original_student_schema_upgrade_preserves_values) ... ok
+test_http_registration_receipt_query_persist_after_process_restart (students.tests.test_restart.StudentRestartTests.test_http_registration_receipt_query_persist_after_process_restart) ... ok
+test_actual_query_loan_projection_uses_beijing_today_and_active_only (students.tests.test_services.StudentServicesTests.test_actual_query_loan_projection_uses_beijing_today_and_active_only) ... ok
+test_direct_identity_rejected (students.tests.test_services.StudentServicesTests.test_direct_identity_rejected) ... ok
+test_duplicate_ineffective_and_same_name_other_number_or_class (students.tests.test_services.StudentServicesTests.test_duplicate_ineffective_and_same_name_other_number_or_class) ... ok
+test_faults_rollback_at_each_write_and_same_uuid_retry (students.tests.test_services.StudentServicesTests.test_faults_rollback_at_each_write_and_same_uuid_retry) ... ok
+test_filters_effective_projection_literal_substrings_and_envelope (students.tests.test_services.StudentServicesTests.test_filters_effective_projection_literal_substrings_and_envelope) ... ok
+test_idempotency_conflicting_operator_versions_payload_and_empty_versions (students.tests.test_services.StudentServicesTests.test_idempotency_conflicting_operator_versions_payload_and_empty_versions) ... ok
+test_pagination_and_invalid_filters (students.tests.test_services.StudentServicesTests.test_pagination_and_invalid_filters) ... ok
+test_registration_snapshot_identity_and_original_input (students.tests.test_services.StudentServicesTests.test_registration_snapshot_identity_and_original_input) ... ok
+test_validation_lengths_types_trim_and_unknown (students.tests.test_services.StudentServicesTests.test_validation_lengths_types_trim_and_unknown) ... ok
+test_anonymous_expired_invalid_and_logout_sessions_cannot_read_or_write (students.tests.test_views.StudentViewTests.test_anonymous_expired_invalid_and_logout_sessions_cannot_read_or_write) ... ok
+test_bad_filters_escaped_content_and_late_auth (students.tests.test_views.StudentViewTests.test_bad_filters_escaped_content_and_late_auth) ... ok
+test_busy_feedback_preserves_request_and_does_not_query_business (students.tests.test_views.StudentViewTests.test_busy_feedback_preserves_request_and_does_not_query_business) ... ok
+test_display_fixed_beijing_time_and_midnight_under_utc_settings (students.tests.test_views.StudentViewTests.test_display_fixed_beijing_time_and_midnight_under_utc_settings) ... ok
+test_exclusive_lock_before_context_returns_original_form_without_execute (students.tests.test_views.StudentViewTests.test_exclusive_lock_before_context_returns_original_form_without_execute) ... ok
+test_failed_actual_retry_form_reposts_exact_original_and_receipt_lookup (students.tests.test_views.StudentViewTests.test_failed_actual_retry_form_reposts_exact_original_and_receipt_lookup) ... ok
+test_fields_errors_and_padded_maximum_inputs_preserve_request (students.tests.test_views.StudentViewTests.test_fields_errors_and_padded_maximum_inputs_preserve_request) ... ok
+test_get_choice_iteration_failure_preserves_query_url_without_retry_db_access (students.tests.test_views.StudentViewTests.test_get_choice_iteration_failure_preserves_query_url_without_retry_db_access) ... ok
+test_missing_invalid_operator_csrf_and_extra_fields_have_no_side_effect (students.tests.test_views.StudentViewTests.test_missing_invalid_operator_csrf_and_extra_fields_have_no_side_effect) ... ok
+test_preexecute_database_faults_use_db_free_retry_form (students.tests.test_views.StudentViewTests.test_preexecute_database_faults_use_db_free_retry_form) ... ok
+test_real_pagination_links_filters_and_loan_projection_labels (students.tests.test_views.StudentViewTests.test_real_pagination_links_filters_and_loan_projection_labels) ... ok
+test_receipt_account_isolation_unknown_and_filter_validation (students.tests.test_views.StudentViewTests.test_receipt_account_isolation_unknown_and_filter_validation) ... ok
+test_receipt_notfound_and_transient_failure_keep_same_get_retry (students.tests.test_views.StudentViewTests.test_receipt_notfound_and_transient_failure_keep_same_get_retry) ... ok
+test_rendered_form_csrf_identity_hidden_fields_and_navigation (students.tests.test_views.StudentViewTests.test_rendered_form_csrf_identity_hidden_fields_and_navigation) ... ok
+test_retry_preserves_duplicate_unknown_and_invalid_uuid_inputs (students.tests.test_views.StudentViewTests.test_retry_preserves_duplicate_unknown_and_invalid_uuid_inputs) ... ok
+test_retry_same_form_returns_same_receipt_and_conflict_keeps_id_no_list (students.tests.test_views.StudentViewTests.test_retry_same_form_returns_same_receipt_and_conflict_keeps_id_no_list) ... ok
+test_shared_receipt_details_and_recovery_link_destinations (students.tests.test_views.StudentViewTests.test_shared_receipt_details_and_recovery_link_destinations) ... ok
+test_two_windows_submit_explicit_distinct_identity (students.tests.test_views.StudentViewTests.test_two_windows_submit_explicit_distinct_identity) ... ok
+test_file_database_session_survives_restart_but_logged_out_cookie_does_not (accounts.tests.test_restart.RestartPersistenceTests.test_file_database_session_survives_restart_but_logged_out_cookie_does_not) ... ok
+
+----------------------------------------------------------------------
+Ran 182 tests in 162.205s
+
+OK
+Destroying test database for alias 'default' ('C:\Users\ycqg\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\#!sandbox.{416ba0ef-31a1-4be9-903b-7d2e972a6897}\Temp\library-tests-29520.sqlite3')...
+
+  Applying sessions.0001_initial... OK
+System check identified no issues (0 silenced).
+CATALOG_COMMIT_BUSY {"request_id": "cecbe481-6e4f-4ef8-8a9f-4289d17d29f3", "before_commit_counts": {"copies": 1, "operations": 1, "resources": 1, "receipts": 1}, "elapsed_seconds": 5.361, "error": {"code": "BUSY", "message": "数据库忙，请沿用原请求号重试。", "field_errors": {}, "blocking_operation_ids": [], "retryable": true}, "after_rollback_counts": {"copies": 0, "operations": 0, "resources": 0, "receipts": 0}}
+CATALOG_CONCURRENCY {"same_uuid": false, "clock": "2026-12-11T14:00:00+00:00", "input": {"copy_code": "007", "title": "并发模拟书", "author": "模拟作者"}, "responses": [{"request_id": "13be85ca-9e7f-4262-89c5-c0400d85a68c", "status": 303, "result": {"affected_ids": {"copy_ids": [3], "loan_ids": [], "student_ids": []}, "message": "实体册登记成功。", "operation_id": 2, "request_id": "13be85ca-9e7f-4262-89c5-c0400d85a68c", "versions": {"COPY:3": 1}}}, {"request_id": "235614bc-d809-47ad-a3f1-33de6446763c", "status": 409, "error": {"code": "INVALID_INPUT", "message": "该册号已登记，请使用独立的册号。", "field_errors": {"copy_code": ["该册号已登记，请使用独立的册号。"]}, "blocking_operation_ids": [], "retryable": false}}], "final_counts": {"copies": 1, "operations": 1, "resources": 1, "receipts": 1}, "copy_version": 1, "independent_connections": 2}
+CATALOG_BUSY {"request_id": "71b955ed-29da-40c5-bc3f-a94e73368e2c", "elapsed_seconds": 5.407, "error": {"code": "BUSY", "message": "数据库忙，请沿用原请求号重试。", "field_errors": {}, "blocking_operation_ids": [], "retryable": true}, "final_counts": {"copies": 0, "operations": 0, "resources": 0, "receipts": 0}}
+CATALOG_CONCURRENCY {"same_uuid": true, "clock": "2026-12-11T14:00:00+00:00", "input": {"copy_code": "007", "title": "并发模拟书", "author": "模拟作者"}, "responses": [{"request_id": "37e6c151-7e41-454b-bef8-aad9665f2503", "status": 303, "result": {"affected_ids": {"copy_ids": [5], "loan_ids": [], "student_ids": []}, "message": "实体册登记成功。", "operation_id": 4, "request_id": "37e6c151-7e41-454b-bef8-aad9665f2503", "versions": {"COPY:5": 1}}}, {"request_id": "37e6c151-7e41-454b-bef8-aad9665f2503", "status": 303, "result": {"affected_ids": {"copy_ids": [5], "loan_ids": [], "student_ids": []}, "message": "实体册登记成功。", "operation_id": 4, "request_id": "37e6c151-7e41-454b-bef8-aad9665f2503", "versions": {"COPY:5": 1}}}], "final_counts": {"copies": 1, "operations": 1, "resources": 1, "receipts": 1}, "copy_version": 1, "independent_connections": 2}
+BORROW_RACE {"same_copy": true, "gated": false, "distinct_student": true, "clock": "2026-12-12T01:00:00+00:00", "inputs": [{"copy_id": 159, "student_id": 41}, {"copy_id": 159, "student_id": 42}], "versions": [{"COPY:159": 1, "STUDENT:41": 1}, {"COPY:159": 1, "STUDENT:42": 1}], "order": [], "responses": [{"status": 303, "result": {"affected_ids": {"copy_ids": [159], "loan_ids": [20], "student_ids": [41]}, "message": "借出成功。借出日：2026-12-12；到期日：2026-12-26。", "operation_id": 47, "request_id": "eef4e4e2-8702-478f-83f4-dfc7c5bc2432", "versions": {"COPY:159": 2, "LOAN:20": 1, "STUDENT:41": 2}}}, {"status": 409, "error": "STALE_VERSION"}], "final_active": [{"copy_id": 159, "student_id": 41, "status": "ACTIVE"}], "final_versions": {"COPY:159": 2, "STUDENT:41": 2}}
+BORROW_RACE {"same_copy": true, "gated": true, "distinct_student": true, "clock": "2026-12-12T01:00:00+00:00", "inputs": [{"copy_id": 160, "student_id": 43}, {"copy_id": 160, "student_id": 44}], "versions": [{"COPY:160": 1, "STUDENT:43": 1}, {"COPY:160": 2, "STUDENT:44": 1}], "order": ["first_locked", "second_start", "second_locked"], "responses": [{"status": 303, "result": {"affected_ids": {"copy_ids": [160], "loan_ids": [21], "student_ids": [43]}, "message": "借出成功。借出日：2026-12-12；到期日：2026-12-26。", "operation_id": 48, "request_id": "445ad756-f55d-41be-b296-6dd77c9a327a", "versions": {"COPY:160": 2, "LOAN:21": 1, "STUDENT:43": 2}}}, {"status": 409, "error": "COPY_UNAVAILABLE"}], "final_active": [{"copy_id": 160, "student_id": 43, "status": "ACTIVE"}], "final_versions": {"COPY:160": 2, "STUDENT:43": 2}}
+BORROW_RACE {"same_copy": false, "gated": false, "distinct_student": false, "clock": "2026-12-12T01:00:00+00:00", "inputs": [{"copy_id": 161, "student_id": 45}, {"copy_id": 163, "student_id": 45}], "versions": [{"COPY:161": 1, "STUDENT:45": 1}, {"COPY:163": 1, "STUDENT:45": 1}], "order": [], "responses": [{"status": 409, "error": "STALE_VERSION"}, {"status": 303, "result": {"affected_ids": {"copy_ids": [163], "loan_ids": [23], "student_ids": [45]}, "message": "借出成功。借出日：2026-12-12；到期日：2026-12-26。", "operation_id": 49, "request_id": "4f44efab-da94-4b1a-a6b5-ba1ab7d361aa", "versions": {"COPY:163": 2, "LOAN:23": 1, "STUDENT:45": 2}}}], "final_active": [{"copy_id": 162, "student_id": 45, "status": "ACTIVE"}, {"copy_id": 163, "student_id": 45, "status": "ACTIVE"}], "final_versions": {"COPY:161": 1, "STUDENT:45": 2}}
+BORROW_RACE {"same_copy": false, "gated": true, "distinct_student": false, "clock": "2026-12-12T01:00:00+00:00", "inputs": [{"copy_id": 164, "student_id": 46}, {"copy_id": 166, "student_id": 46}], "versions": [{"COPY:164": 1, "STUDENT:46": 1}, {"COPY:166": 1, "STUDENT:46": 2}], "order": ["first_locked", "second_start", "second_locked"], "responses": [{"status": 303, "result": {"affected_ids": {"copy_ids": [164], "loan_ids": [25], "student_ids": [46]}, "message": "借出成功。借出日：2026-12-12；到期日：2026-12-26。", "operation_id": 50, "request_id": "449a8139-25e7-41b5-b7ab-58019f7d140e", "versions": {"COPY:164": 2, "LOAN:25": 1, "STUDENT:46": 2}}}, {"status": 409, "error": "LIMIT_REACHED"}], "final_active": [{"copy_id": 165, "student_id": 46, "status": "ACTIVE"}, {"copy_id": 164, "student_id": 46, "status": "ACTIVE"}], "final_versions": {"COPY:164": 2, "STUDENT:46": 2}}
+BORROW_RACE {"same_copy": true, "gated": false, "distinct_student": false, "clock": "2026-12-12T01:00:00+00:00", "inputs": [{"copy_id": 168, "student_id": 48}, {"copy_id": 168, "student_id": 48}], "versions": [{"COPY:168": 1, "STUDENT:48": 1}, {"COPY:168": 1, "STUDENT:48": 1}], "order": [], "responses": [{"status": 303, "result": {"affected_ids": {"copy_ids": [168], "loan_ids": [27], "student_ids": [48]}, "message": "借出成功。借出日：2026-12-12；到期日：2026-12-26。", "operation_id": 52, "request_id": "10967333-19f9-42d8-ae4a-23049971b418", "versions": {"COPY:168": 2, "LOAN:27": 1, "STUDENT:48": 2}}}, {"status": 409, "error": "STALE_VERSION"}], "final_active": [{"copy_id": 168, "student_id": 48, "status": "ACTIVE"}], "final_versions": {"COPY:168": 2, "STUDENT:48": 2}}
+BORROW_RACE {"same_copy": true, "gated": true, "distinct_student": false, "clock": "2026-12-12T01:00:00+00:00", "inputs": [{"copy_id": 169, "student_id": 49}, {"copy_id": 169, "student_id": 49}], "versions": [{"COPY:169": 1, "STUDENT:49": 1}, {"COPY:169": 2, "STUDENT:49": 2}], "order": ["first_locked", "second_start", "second_locked"], "responses": [{"status": 303, "result": {"affected_ids": {"copy_ids": [169], "loan_ids": [28], "student_ids": [49]}, "message": "借出成功。借出日：2026-12-12；到期日：2026-12-26。", "operation_id": 53, "request_id": "7e086cab-8dae-4a1d-b0b4-8bd3fb0807a5", "versions": {"COPY:169": 2, "LOAN:28": 1, "STUDENT:49": 2}}}, {"status": 409, "error": "COPY_UNAVAILABLE"}], "final_active": [{"copy_id": 169, "student_id": 49, "status": "ACTIVE"}], "final_versions": {"COPY:169": 2, "STUDENT:49": 2}}
+BORROW_UPGRADE_RESTART {"source_sha256": "ca8042de6fa3aa31c731199cb91f02bf9ac9b376b1470a76a2a6915229b862a3", "preserved_tables": ["auth_user", "accounts_operator", "catalog_bookcopy", "students_student", "library_core_operation", "library_core_operationresource", "library_core_requestreceipt"], "borrow_receipt": {"affected_ids": {"copy_ids": [1], "loan_ids": [1], "student_ids": [1]}, "message": "借出成功。借出日：2026-12-12；到期日：2026-12-26。", "operation_id": 3, "request_id": "56dd24f8-4455-4664-9483-872426bd7174", "versions": {"COPY:1": 2, "LOAN:1": 1, "STUDENT:1": 2}}, "fresh_process_replay": "OK"}
+RENEW_RESTART {"receipt": {"affected_ids": {"copy_ids": [1], "loan_ids": [1], "student_ids": [1]}, "message": "\u7eed\u501f\u6210\u529f\u3002\u65b0\u5230\u671f\u65e5\uff1a2026-12-30\u3002", "operation_id": 1, "request_id": "361eb45c-952c-43d9-9e52-ee41ad2e7e30", "versions": {"COPY:1": 2, "LOAN:1": 2, "STUDENT:1": 2}}, "fresh_process_replay": "OK"}
+RENEW_RACE {"responses": [{"result": {"affected_ids": {"copy_ids": [199], "loan_ids": [53], "student_ids": [66]}, "message": "\u7eed\u501f\u6210\u529f\u3002\u65b0\u5230\u671f\u65e5\uff1a2026-12-30\u3002", "operation_id": 61, "request_id": "7794e88a-1509-400a-bd5e-72f0ebfdb1eb", "versions": {"COPY:199": 2, "LOAN:53": 2, "STUDENT:66": 2}}}, {"error": "STALE_VERSION"}], "final": [{"id": 53, "copy_id": 199, "student_id": 66, "borrowed_on": "2026-12-09", "due_on": "2026-12-30", "renew_count": 1, "status": "ACTIVE", "ended_at": null, "return_condition": null, "damage_note": null, "version": 2}]}
+STUDENT_COMMIT_BUSY {"request_id": "22c1edf0-4ae3-4e01-904c-770e55ba45bb", "before_commit_counts": {"students": 1, "operations": 1, "resources": 1, "receipts": 1}, "elapsed_seconds": 5.323, "error": {"code": "BUSY", "message": "数据库忙，请沿用原请求号重试。", "field_errors": {}, "blocking_operation_ids": [], "retryable": true}, "after_rollback_counts": {"students": 0, "operations": 0, "resources": 0, "receipts": 0}}
+STUDENT_CONCURRENCY {"same_uuid": false, "clock": "2026-12-11T14:00:00+00:00", "input": {"class_name": "007", "student_no": "并发模拟书", "name": "模拟作者"}, "responses": [{"request_id": "fe71bd24-ef24-4c07-88c5-2af943005d5e", "status": 303, "result": {"affected_ids": {"copy_ids": [], "loan_ids": [], "student_ids": [68]}, "message": "学生登记成功。", "operation_id": 63, "request_id": "fe71bd24-ef24-4c07-88c5-2af943005d5e", "versions": {"STUDENT:68": 1}}}, {"request_id": "c43523fc-3508-4db3-b3bd-21b68bed4fed", "status": 409, "error": {"code": "INVALID_INPUT", "message": "该班级的学号已登记。", "field_errors": {"student_no": ["该班级的学号已登记。"]}, "blocking_operation_ids": [], "retryable": false}}], "final_counts": {"students": 1, "operations": 1, "resources": 1, "receipts": 1}, "student_version": 1, "independent_connections": 2}
+STUDENT_BUSY {"request_id": "d84b2bfd-3b2b-499b-8ebb-24db9835f020", "elapsed_seconds": 5.361, "error": {"code": "BUSY", "message": "数据库忙，请沿用原请求号重试。", "field_errors": {}, "blocking_operation_ids": [], "retryable": true}, "final_counts": {"students": 0, "operations": 0, "resources": 0, "receipts": 0}}
+STUDENT_CONCURRENCY {"same_uuid": true, "clock": "2026-12-11T14:00:00+00:00", "input": {"class_name": "007", "student_no": "并发模拟书", "name": "模拟作者"}, "responses": [{"request_id": "2576a797-5fa9-4f44-a7b5-b05084ec21f7", "status": 303, "result": {"affected_ids": {"copy_ids": [], "loan_ids": [], "student_ids": [70]}, "message": "学生登记成功。", "operation_id": 65, "request_id": "2576a797-5fa9-4f44-a7b5-b05084ec21f7", "versions": {"STUDENT:70": 1}}}, {"request_id": "2576a797-5fa9-4f44-a7b5-b05084ec21f7", "status": 303, "result": {"affected_ids": {"copy_ids": [], "loan_ids": [], "student_ids": [70]}, "message": "学生登记成功。", "operation_id": 65, "request_id": "2576a797-5fa9-4f44-a7b5-b05084ec21f7", "versions": {"STUDENT:70": 1}}}], "final_counts": {"students": 1, "operations": 1, "resources": 1, "receipts": 1}, "student_version": 1, "independent_connections": 2}
+STUDENT_UPGRADE baseline_rows_preserved source_sha256=ab6337df2932dc1d810bc5339f64145dae3826f89a0fe0a7aaecb5fb1c18c108 fresh_and_copy_migrations=OK
+STUDENT_ARCHIVE files=64 sha256=484fc5358e718570c66f3ce4f5be7946156fc5f3ebf3a88e1c4b840837dd81bb

@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block content %}<h1>确认续借</h1>
+<p>{{ snapshot.copy.title }} · 册号 {{ snapshot.copy.copy_code }}</p>
+<p>{{ snapshot.student.name }} · {{ snapshot.student.class_name }} · 学号 {{ snapshot.student.student_no }}</p>
+<p>借出日 {{ snapshot.borrowed_on }} · 原到期日 {{ snapshot.due_on }} · 预计新到期日 {{ snapshot.new_due_on }} · 已续借 {{ snapshot.renew_count }} 次</p>
+<p>{{ snapshot.renew_eligibility_message }}</p><p>截至 {{ display_time }}（北京时间）。资格仅供参考，提交时重新核验。</p>
+<form method="post" action="{% url 'loan-renew' snapshot.loan_id %}">{% csrf_token %}{{ form.loan_id }}{{ form.request_id }}{{ form.expected_versions }}{% include 'accounts/_operator_field.html' %}<button{% if not snapshot.can_renew %} disabled{% endif %}>确认续借</button></form>
+<p><a href="{% url 'loan-records' %}">借阅记录</a></p>{% endblock %}

@@ -134,3 +134,5 @@ B的负担最大，不能按“三个模块一样大”排期。A/C并行承担�
 并行开始前冻结本合同和首个共享迁移；每项合同改动列出受影响模块及验收，由B串行合入共享文件。A/C自己的分支可以基于明确返回形状写页面，但提交时必须联调真实服务。迁移冲突以真实schema合并并从空库验证，不删除已使用的迁移假装无冲突。
 
 Story 2.2：students及borrow_form.student保留原字段，新增active_due_dates、overdue_due_dates（排序ISO日期数组，每笔ACTIVE一项，允许重复），borrow_block_code（OVERDUE_BLOCKED优先于LIMIT_REACHED，否则null）、borrow_eligibility_message（中文资格及处理建议）。仅ACTIVE参与；due_on<北京today才逾期。读写共用纯资格解释函数，分别在已有read快照/default写锁内物化事实；错误消息直接携带锁内日期，不在错误页另查。
+
+Story 2.3：GET /loans/records使用loans查询（原投影保留，增加嵌套copy/student及续借资格）；GET /loans/:id/renew使用renew_form，严格loan_id，返回as_of/today、loan_id/status/borrowed_on/due_on/new_due_on/renew_count、copy/student、三versions及can_renew/renew_block_code/renew_eligibility_message。所属资源取真实Loan。RENEW领域优先级ALREADY_ENDED→RENEW_NOT_ALLOWED→OVERDUE_BLOCKED；满额不阻断。成功仅due_on/count改变并递增LOAN/COPY/STUDENT版本，快照只含修改业务字段。列表支持原文字过滤、ID、status及分页；确认与提交鉴权、原号恢复，旧借出路由保留。

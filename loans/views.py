@@ -39,10 +39,10 @@ def failure(request, error, form=None):
     except DomainError:
         attempted_id = None
     context = {'error': error, 'submitted_fields': fields, 'attempted_id': attempted_id,
-               'retry_url': request.get_full_path()}
+               'records_query': getattr(request.resolver_match, 'url_name', None) == 'loan-records', 'retry_url': request.get_full_path(), 'renewal': getattr(request.resolver_match, 'url_name', None) == 'loan-renew'}
     if form is not None:
         labels = {'copy_id': '实体册编号', 'student_id': '学生编号',
-                  'request_id': '请求号', 'expected_versions': '资源版本'}
+                  'loan_id': '借阅编号', 'request_id': '请求号', 'expected_versions': '资源版本'}
         context['validation_errors'] = [(labels.get(field, field), messages)
                                         for field, messages in form.errors.items()]
     if request.method == 'POST' and error.code == 'OPERATOR_REQUIRED':
@@ -127,3 +127,55 @@ def post_loans(request):
     response = HttpResponse(status=303)
     response['Location'] = reverse('request-receipt', args=[result['request_id']])
     return response
+
+
+@never_cache
+@login_required
+@require_http_methods(['GET'])
+def records(request):
+    try:
+        filters = request.GET.dict()
+        if any(len(request.GET.getlist(key)) != 1 for key in request.GET):
+            raise invalid('参数不可重复。')
+        for field in ('copy_id', 'student_id'):
+            if field in filters:
+                filters[field] = html_id(filters[field])
+        result = query('loans', filters, request.user)
+        return render(request, 'loans/records.html', {'listing': result, 'statuses': [('ACTIVE','在借'),('RETURNED','已归还'),('LOST','遗失'),('VOIDED','已撤销')], 'display_time': display_time(result), 'filters': request.GET.dict(),
+            'next_url': '?' + urlencode(dict(request.GET.dict(), page=result['page']+1)) if result['page']*result['page_size'] < result['total'] else None,
+            'previous_url': '?' + urlencode(dict(request.GET.dict(), page=result['page']-1)) if result['page'] > 1 else None})
+    except DomainError as error:
+        return failure(request, error)
+
+
+@never_cache
+@login_required
+@require_http_methods(['GET', 'POST'])
+def renew(request, loan_id):
+    from .forms import RenewForm
+    try:
+        identifier = html_id(loan_id)
+        if request.method == 'GET':
+            if request.GET:
+                raise invalid('确认页不接受额外参数。')
+            result = query('renew_form', {'loan_id': identifier}, request.user)
+            form = RenewForm(initial={'loan_id': identifier, 'expected_versions': dumps(result['versions'])})
+            return render(request, 'loans/renew.html', {'snapshot': result, 'form': form, 'display_time': display_time(result)})
+        build_operator_context(request, request_id=request.POST.get('request_id'), expected_versions={})
+        allowed = {'csrfmiddlewaretoken', 'loan_id', 'operator_id', 'request_id', 'expected_versions'}
+        if set(request.POST) - allowed or any(len(request.POST.getlist(key)) != 1 for key in request.POST):
+            raise invalid('字段未知或重复。')
+        form = RenewForm(request.POST)
+        if not form.is_valid():
+            return failure(request, invalid('请检查提交资料。'), form)
+        if form.cleaned_data['loan_id'] != identifier:
+            raise invalid('借阅编号与地址不一致。')
+        context = build_operator_context(request, request_id=form.cleaned_data['request_id'], expected_versions=form.cleaned_data['expected_versions'])
+        result = execute('RENEW', {'loan_id': identifier}, context)
+        response = HttpResponse(status=303)
+        response['Location'] = reverse('request-receipt', args=[result['request_id']])
+        return response
+    except (AuthenticationRequired, OperatorRequired) as error:
+        return failure(request, DomainError(error.code, error.message, field_errors=error.field_errors))
+    except DomainError as error:
+        return failure(request, error)

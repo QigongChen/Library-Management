@@ -32,3 +32,11 @@ class BorrowForm(StudentForm):
             return html_id(self.cleaned_data[field])
         except DomainError as error:
             raise forms.ValidationError(error.message) from None
+
+class RenewForm(BorrowForm):
+    copy_id = None
+    student_id = None
+    loan_id = forms.CharField(widget=forms.HiddenInput, strip=False)
+
+    def clean_loan_id(self):
+        return self._id('loan_id')

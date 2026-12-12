@@ -65,3 +65,60 @@ class Borrow:
             affected_ids={'copy_ids': [copy.pk], 'student_ids': [student.pk], 'loan_ids': [loan.pk]},
             versions=dict(versions_for(copy, student), **{f'LOAN:{loan.pk}': 1}),
             message=f'借出成功。借出日：{today.isoformat()}；到期日：{loan.due_on.isoformat()}。')
+
+
+def loan_identifier(payload):
+    if set(payload) != {'loan_id'} or type(payload.get('loan_id')) is not int or not 0 < payload['loan_id'] <= MAX_ID:
+        raise invalid('仅接受正整数loan_id。', field='loan_id')
+    return payload
+
+
+def renewal_resources(payload, alias):
+    loan = Loan.objects.using(alias).select_related('copy', 'student').filter(pk=payload['loan_id'], copy__is_effective=True, student__is_effective=True).first()
+    if loan is None:
+        raise DomainError('NOT_FOUND', '借阅不存在或资料已失效。', status=404)
+    return loan
+
+
+def renewal_versions(loan):
+    return dict(versions_for(loan.copy, loan.student), **{f'LOAN:{loan.pk}': loan.version})
+
+
+def renewal_eligibility(loan, active, today):
+    code, message = None, '当前可续借一次。'
+    if loan.status != 'ACTIVE':
+        code, message = 'ALREADY_ENDED', '此借阅已结束，不能续借。'
+    elif loan.renew_count:
+        code, message = 'RENEW_NOT_ALLOWED', '此借阅已续借一次，不能再次续借。'
+    elif any(item['due_on'] < today for item in active):
+        code, message = 'OVERDUE_BLOCKED', '学生存在当前逾期借阅，请先处理逾期。'
+    return {'can_renew': code is None, 'renew_block_code': code, 'renew_eligibility_message': message}
+
+
+class Renew:
+    validate = staticmethod(loan_identifier)
+
+    def apply(self, payload, expected_versions, identity):
+        loan = renewal_resources(payload, 'default')
+        current = renewal_versions(loan)
+        if set(expected_versions) != set(current):
+            raise invalid('必须提供借阅、实体册和学生的三个版本。', field='expected_versions')
+        if expected_versions != current:
+            raise DomainError('STALE_VERSION', '资料已变化，请刷新并重新确认。', status=409)
+        active = list(Loan.objects.using('default').filter(student_id=loan.student_id, status='ACTIVE').values('due_on'))
+        eligibility = renewal_eligibility(loan, active, beijing_time(identity.occurred_at).date())
+        if not eligibility['can_renew']:
+            raise DomainError(eligibility['renew_block_code'], eligibility['renew_eligibility_message'], status=409)
+        key = f'LOAN:{loan.pk}'
+        before = {'due_on': loan.due_on.isoformat(), 'renew_count': loan.renew_count}
+        loan.due_on += timedelta(days=7)
+        loan.renew_count = 1
+        loan.version += 1
+        loan.save(using='default', update_fields=['due_on', 'renew_count', 'version'])
+        for resource in (loan.copy, loan.student):
+            resource.version += 1
+            resource.save(using='default', update_fields=['version'])
+        return Mutation(before_fields={key: before}, after_fields={key: {'due_on': loan.due_on.isoformat(), 'renew_count': 1}},
+            resources=(('COPY', loan.copy_id), ('STUDENT', loan.student_id)),
+            affected_ids={'copy_ids': [loan.copy_id], 'student_ids': [loan.student_id], 'loan_ids': [loan.pk]},
+            versions=renewal_versions(loan), message=f'续借成功。新到期日：{loan.due_on.isoformat()}。')

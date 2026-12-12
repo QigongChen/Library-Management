@@ -118,7 +118,8 @@ class BorrowServicesTests(BorrowFixture, TransactionTestCase):
         another=BookCopy.objects.create(copy_code='third',title='模拟',author='模拟')
         payload=dict(self.payload,copy_id=another.pk)
         new=replace(new,expected_versions={f'COPY:{another.pk}':1,f'STUDENT:{self.student.pk}':2})
-        self.assert_reject('LIMIT_REACHED',payload,new)
+        with patch('library_core.commands.server_now',return_value=instant):
+            self.assert_reject('LIMIT_REACHED',payload,new)
 
     def test_identity_and_operator_snapshot_replay_conflict(self):
         self.assert_reject('AUTH_REQUIRED',context=replace(self.context,account=AnonymousUser()))
