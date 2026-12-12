@@ -98,3 +98,14 @@ class RequestReceipt(AppendOnlyModel):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['account', 'request_id'],
                                                name='unique_account_request')]
+
+
+class UndoRecord(AppendOnlyModel):
+    target_operation = models.OneToOneField(Operation, on_delete=models.PROTECT, related_name='undo_record')
+    undo_operation = models.OneToOneField(Operation, on_delete=models.PROTECT, related_name='undo_target')
+    reason = models.CharField(max_length=1000)
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operator = models.ForeignKey('accounts.Operator', on_delete=models.PROTECT)
+    operator_name = models.CharField(max_length=100)
+    operator_student_no = models.CharField(max_length=32)
+    occurred_at = models.DateTimeField()

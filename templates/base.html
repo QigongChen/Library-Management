@@ -8,6 +8,7 @@
 </head>
 <body>
   <header><a href="{% url 'home' %}">班级图书角</a></header>
+  {% if user.is_authenticated %}<nav><a href="{% url 'history' %}">借阅历史</a></nav>{% endif %}
   <main>{% block content %}{% endblock %}</main>
 </body>
 </html>

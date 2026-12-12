@@ -1,0 +1,542 @@
+diff --git a/config/settings.py b/config/settings.py
+index c65aa45..2bacc2e 100644
+--- a/config/settings.py
++++ b/config/settings.py
+@@ -30,6 +30,7 @@ INSTALLED_APPS = [
+     'catalog.apps.CatalogConfig',
+     'students.apps.StudentsConfig',
+     'loans.apps.LoansConfig',
++    'history.apps.HistoryConfig',
+ ]
+ MIDDLEWARE = [
+     'django.middleware.security.SecurityMiddleware',
+diff --git a/config/urls.py b/config/urls.py
+index 35f5eb4..c6cce28 100644
+--- a/config/urls.py
++++ b/config/urls.py
+@@ -16,5 +16,6 @@ urlpatterns = [
+     path('', include('catalog.urls')),
+     path('', include('students.urls')),
+     path('', include('loans.urls')),
++    path('', include('history.urls')),
+     path('static/app.css', app_css, name='app-css'),
+ ]
+diff --git a/library_core/models.py b/library_core/models.py
+index 57acc0f..9ac92f2 100644
+--- a/library_core/models.py
++++ b/library_core/models.py
+@@ -98,3 +98,14 @@ class RequestReceipt(AppendOnlyModel):
+     class Meta:
+         constraints = [models.UniqueConstraint(fields=['account', 'request_id'],
+                                                name='unique_account_request')]
++
++
++class UndoRecord(AppendOnlyModel):
++    target_operation = models.OneToOneField(Operation, on_delete=models.PROTECT, related_name='undo_record')
++    undo_operation = models.OneToOneField(Operation, on_delete=models.PROTECT, related_name='undo_target')
++    reason = models.CharField(max_length=1000)
++    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
++    operator = models.ForeignKey('accounts.Operator', on_delete=models.PROTECT)
++    operator_name = models.CharField(max_length=100)
++    operator_student_no = models.CharField(max_length=32)
++    occurred_at = models.DateTimeField()
+diff --git a/templates/base.html b/templates/base.html
+index 7173cd9..db483bb 100644
+--- a/templates/base.html
++++ b/templates/base.html
+@@ -8,6 +8,7 @@
+ </head>
+ <body>
+   <header><a href="{% url 'home' %}">班级图书角</a></header>
++  {% if user.is_authenticated %}<nav><a href="{% url 'history' %}">借阅历史</a></nav>{% endif %}
+   <main>{% block content %}{% endblock %}</main>
+ </body>
+ </html>
+diff --git a/history/apps.py b/history/apps.py
+new file mode 100644
+index 0000000..20b47ec
+--- /dev/null
++++ b/history/apps.py
+@@ -0,0 +1,10 @@
++from django.apps import AppConfig
++
++class HistoryConfig(AppConfig):
++    default_auto_field = 'django.db.models.BigAutoField'
++    name = 'history'
++
++    def ready(self):
++        from library_core.queries import QUERY_POLICIES
++        from .queries import history
++        QUERY_POLICIES['history'] = history
+diff --git a/history/queries.py b/history/queries.py
+new file mode 100644
+index 0000000..036df3a
+--- /dev/null
++++ b/history/queries.py
+@@ -0,0 +1,91 @@
++"""Materialized audit history, read exclusively inside the query boundary."""
++from datetime import date, datetime
++from accounts.clock import beijing_time
++from catalog.models import BookCopy
++from students.models import Student
++from catalog.validation import positive_page, text_field as copy_text_field
++from students.policies import text_field as student_text_field
++from library_core.errors import invalid
++from library_core.models import Operation, OperationResource, UndoRecord
++from library_core.serialization import loads_object
++
++
++def history(filters, account, instant, today):
++    allowed = {'copy_code', 'title', 'class_name', 'student_no', 'name', 'page', 'page_size'}
++    if set(filters) - allowed:
++        raise invalid('未知筛选字段。')
++    page = positive_page(filters.get('page', 1), 'page')
++    size = min(positive_page(filters.get('page_size', 20), 'page_size'), 100)
++    validated = {}
++    for field in ('copy_code', 'title'):
++        if field in filters:
++            validated[field] = copy_text_field(filters[field], field, optional=True)
++    for field in ('class_name', 'student_no', 'name'):
++        if field in filters:
++            validated[field] = student_text_field(filters[field], field)
++    records = Operation.objects.using('read').all()
++    for model, kind, fields in [(BookCopy, 'COPY', ('copy_code', 'title')), (Student, 'STUDENT', ('class_name', 'student_no', 'name'))]:
++        criteria = {}
++        for field in fields:
++            value = validated.get(field, '')
++            if value:
++                criteria[field + ('__contains' if field in ('title', 'name') else '')] = value
++        if criteria:
++            ids = model.objects.using('read').filter(**criteria).values('pk')
++            operations = OperationResource.objects.using('read').filter(resource_type=kind, resource_id__in=ids).values('operation_id')
++            records = records.filter(pk__in=operations)
++    total = records.count()
++    selected = list(records.select_related('account').order_by('-id')[(page-1)*size:page*size])
++    ids = [op.pk for op in selected]
++    resources = {}
++    for resource in OperationResource.objects.using('read').filter(operation_id__in=ids):
++        resources.setdefault(resource.operation_id, {})[resource.resource_type] = resource.resource_id
++    copies = {c.pk: c for c in BookCopy.objects.using('read').filter(pk__in=[r['COPY'] for r in resources.values() if 'COPY' in r])}
++    students = {s.pk: s for s in Student.objects.using('read').filter(pk__in=[r['STUDENT'] for r in resources.values() if 'STUDENT' in r])}
++    undos = {u.target_operation_id: u for u in UndoRecord.objects.using('read').filter(target_operation_id__in=ids)}
++    # Replay immutable field snapshots in operation order, including UNDO
++    # restoration snapshots. Never infer old facts from the mutable Loan row.
++    historical = {}
++    states = {}
++    if ids:
++        copy_ids = [r['COPY'] for r in resources.values() if 'COPY' in r]
++        candidate_ids = OperationResource.objects.using('read').filter(resource_type='COPY', resource_id__in=copy_ids).values('operation_id')
++        for event in Operation.objects.using('read').filter(id__lte=max(ids), id__in=candidate_ids).order_by('id').iterator():
++            before_event = loads_object(event.before_fields)
++            after_event = loads_object(event.after_fields)
++            for key in dict(before_event, **after_event):
++                if not key.startswith('LOAN:'):
++                    continue
++                old = dict(states.get(key, {}), **before_event.get(key, {}))
++                new = dict(old, **after_event.get(key, {}))
++                states[key] = new
++                if event.pk in ids:
++                    historical[event.pk] = (old, new)
++    items = []
++    for op in selected:
++        related = resources.get(op.pk, {})
++        before, after = loads_object(op.before_fields), loads_object(op.after_fields)
++        loan_keys = [key for key in dict(before, **after) if key.startswith('LOAN:')]
++        undo = undos.get(op.pk)
++        item = dict(operation_id=op.pk, kind=op.kind, copy_id=related.get('COPY'), student_id=related.get('STUDENT'), loan_id=int(loan_keys[0].split(':')[1]) if loan_keys else None,
++            input=loads_object(op.input), before_fields=before, after_fields=after,
++            occurred_at=beijing_time(op.occurred_at).isoformat(), account_name=op.account.get_username(),
++            operator_name=op.operator_name, operator_student_no=op.operator_student_no,
++            is_undone=undo is not None, undo_record=None)
++        if undo:
++            item['undo_record'] = dict(undo_operation_id=undo.undo_operation_id, reason=undo.reason, occurred_at=beijing_time(undo.occurred_at).isoformat(), operator_name=undo.operator_name, operator_student_no=undo.operator_student_no)
++        copy, student = copies.get(item['copy_id']), students.get(item['student_id'])
++        item['current_copy'] = {f: getattr(copy, f) for f in ('copy_code', 'title', 'is_effective')} if copy else None
++        item['current_student'] = {f: getattr(student, f) for f in ('class_name', 'student_no', 'name', 'is_effective')} if student else None
++        old, new = historical.get(op.pk, ({}, {}))
++        ended = new.get('ended_at')
++        ended_on = beijing_time(datetime.fromisoformat(ended)).date() if ended else None
++        due = date.fromisoformat(new['due_on']) if new.get('due_on') else None
++        item.update(borrowed_on=new.get('borrowed_on'), before_due_on=old.get('due_on'),
++                    due_on=new.get('due_on'), ended_at=ended,
++                    returned_on=ended_on.isoformat() if ended_on and new.get('status') == 'RETURNED' else None,
++                    end_method=new.get('status') if new.get('status') in ('RETURNED', 'LOST') else None,
++                    return_condition=new.get('return_condition'), damage_note=new.get('damage_note'),
++                    was_overdue=bool(ended_on and due and ended_on > due))
++        items.append(item)
++    return dict(as_of=instant.isoformat(), today=today.isoformat(), items=items, total=total, page=page, page_size=size)
+diff --git a/history/tests/test_models.py b/history/tests/test_models.py
+new file mode 100644
+index 0000000..6d43909
+--- /dev/null
++++ b/history/tests/test_models.py
+@@ -0,0 +1,15 @@
++from django.db import IntegrityError, transaction
++from django.test import TransactionTestCase
++from .test_queries import HistoryFixture
++from library_core.models import UndoRecord
++
++class UndoTests(HistoryFixture, TransactionTestCase):
++    def test_append_only_and_unique(self):
++        target=self.operation()
++        undo=self.operation('UNDO')
++        fields=dict(target_operation=target,undo_operation=undo,reason='错误',account=self.account,operator=self.operator,operator_name='管理员',operator_student_no='009',occurred_at=undo.occurred_at)
++        record=UndoRecord.objects.create(**fields)
++        with self.assertRaises(TypeError): record.save()
++        with self.assertRaises(TypeError): record.delete()
++        with self.assertRaises(TypeError): UndoRecord.objects.all().update(reason='改写')
++        with self.assertRaises(IntegrityError), transaction.atomic(): UndoRecord.objects.create(**fields)
+diff --git a/history/tests/test_queries.py b/history/tests/test_queries.py
+new file mode 100644
+index 0000000..6c55de2
+--- /dev/null
++++ b/history/tests/test_queries.py
+@@ -0,0 +1,109 @@
++from datetime import datetime, timezone
++from django.test import TransactionTestCase
++from django.contrib.auth import get_user_model
++from accounts.models import Operator
++from catalog.models import BookCopy
++from students.models import Student
++from library_core.models import Operation, OperationResource, UndoRecord
++from library_core.queries import query
++from library_core.serialization import dumps
++from library_core.errors import DomainError
++
++class HistoryFixture:
++    databases = {'default', 'read'}
++
++    def setUp(self):
++        self.account = get_user_model().objects.create_user(username='shared', password='example')
++        self.operator = Operator.objects.create(name='管理员', student_no='009')
++        self.copy = BookCopy.objects.create(copy_code='001', title='星空', author='作者')
++        self.student = Student.objects.create(class_name='一班', student_no='007', name='林')
++
++    def operation(self, kind='BORROW', before=None, after=None, copy=None, student=None):
++        op = Operation.objects.create(kind=kind, account=self.account, operator=self.operator,
++            operator_name='管理员', operator_student_no='009', occurred_at=datetime(2026,12,1,tzinfo=timezone.utc),
++            input=dumps({'note':'<script>alert(1)</script>'}), before_fields=dumps(before or {}), after_fields=dumps(after or {}))
++        for kind, obj in [('COPY', copy or self.copy), ('STUDENT', student or self.student)]:
++            OperationResource.objects.create(operation=op, resource_type=kind, resource_id=obj.pk)
++        return op
++
++
++class HistoryTests(HistoryFixture, TransactionTestCase):
++    def test_filters_and_inactive(self):
++        self.operation()
++        second = Student.objects.create(class_name='二班', student_no='007', name='林')
++        other = BookCopy.objects.create(copy_code='010', title='星空', author='作者')
++        self.operation(copy=other, student=second)
++        self.assertEqual(query('history', {'name':'林'}, self.account)['total'], 2)
++        self.assertEqual(query('history', {'class_name':'一班','student_no':'007'}, self.account)['total'], 1)
++        self.assertEqual(query('history', {'title':'星空'}, self.account)['total'], 2)
++        self.assertEqual(query('history', {'copy_code':'001'}, self.account)['total'], 1)
++        self.assertEqual(query('history', {'copy_code':'001','class_name':'二班','student_no':'007'}, self.account)['total'], 0)
++        self.student.is_effective=False
++        self.student.save()
++        self.assertEqual(query('history', {'copy_code':'001'}, self.account)['items'][0]['current_student']['student_no'], '007')
++
++    def test_pagination_validation(self):
++        for _ in range(21): self.operation()
++        self.assertEqual(query('history', {'name':' ', 'copy_code':''}, self.account)['total'], 21)
++        self.assertEqual(query('history', {'page_size':101}, self.account)['page_size'],100)
++        first=query('history', {}, self.account)
++        second=query('history', {'page':2}, self.account)
++        self.assertEqual((len(first['items']),len(second['items']),first['total']), (20,1,21))
++        self.assertGreater(first['items'][-1]['operation_id'],second['items'][0]['operation_id'])
++        self.assertEqual(query('history', {'page':3}, self.account)['items'], [])
++        for filters in ({'bad':1},{'page':0},{'page':True},{'page_size':'x'}):
++            with self.assertRaises(DomainError): query('history',filters,self.account)
++
++    def test_immutable_history_and_undo(self):
++        self.operation(after={'LOAN:1':{'borrowed_on':'2026-12-01','due_on':'2026-12-15','status':'ACTIVE','ended_at':None}})
++        renew=self.operation('RENEW', {'LOAN:1':{'due_on':'2026-12-15'}}, {'LOAN:1':{'due_on':'2026-12-22'}})
++        undo=self.operation('UNDO', after={'LOAN:1':{'due_on':'2026-12-15'}})
++        UndoRecord.objects.create(target_operation=renew,undo_operation=undo,reason='录入错误',account=self.account,operator=self.operator,operator_name='管理员',operator_student_no='009',occurred_at=undo.occurred_at)
++        from loans.models import Loan
++        loan=Loan.objects.create(pk=1,copy=self.copy,student=self.student,borrowed_on='2026-12-01',due_on='2026-12-15')
++        self.assertEqual(query('loans',{},self.account)['items'][0]['due_on'],'2026-12-15')
++        item=query('history',{},self.account)['items'][1]
++        self.assertEqual(item['before_fields'], {'LOAN:1':{'due_on':'2026-12-15'}})
++        self.assertEqual(item['after_fields'], {'LOAN:1':{'due_on':'2026-12-22'}})
++        self.assertEqual(item['operator_student_no'], '009')
++        self.assertEqual(item['account_name'], 'shared')
++        self.assertEqual(item['undo_record']['operator_name'], '管理员')
++        self.assertEqual(item['undo_record']['occurred_at'], '2026-12-01T08:00:00+08:00')
++        self.assertEqual((item['borrowed_on'],item['before_due_on'],item['due_on']),('2026-12-01','2026-12-15','2026-12-22'))
++        self.assertTrue(item['is_undone'])
++        self.assertEqual(item['undo_record']['reason'],'录入错误')
++        self.assertIsNone(item['returned_on'])
++        undo_item=query('history',{},self.account)['items'][0]
++        self.assertEqual((undo_item['kind'],undo_item['before_due_on'],undo_item['due_on']),('UNDO','2026-12-22','2026-12-15'))
++        self.assertFalse(undo_item['is_undone'])
++
++    def test_end_facts_use_beijing(self):
++        expected = {}
++        for kind, status, condition, note in [('RETURN','RETURNED','DAMAGED','封面破损'),('RETURN','RETURNED','GOOD',None),('MARK_LOST','LOST',None,'遗失说明')]:
++            op = self.operation(kind, before={'LOAN:1':{'due_on':'2026-12-22'}}, after={'LOAN:1':{'status':status,'ended_at':'2026-12-22T16:01:00+00:00','return_condition':condition,'damage_note':note}})
++            expected[op.pk] = (status, '2026-12-23' if kind == 'RETURN' else None, condition, note)
++        for item in query('history',{},self.account)['items']:
++            self.assertTrue(item['was_overdue'])
++            self.assertEqual((item['end_method'],item['returned_on'],item['return_condition'],item['damage_note']),expected[item['operation_id']])
++
++    def test_replay_across_pages_and_unrelated_resources(self):
++        borrow = self.operation(after={'LOAN:1':{'borrowed_on':'2026-12-01','due_on':'2026-12-15'}})
++        self.operation('RENEW',before={'LOAN:1':{'due_on':'2026-12-15'}},after={'LOAN:1':{'due_on':'2026-12-22'}})
++        other = BookCopy.objects.create(copy_code='099',title='其他',author='作者')
++        self.operation(copy=other, after={'LOAN:2':{'due_on':'2027-01-01'}})
++        newest = query('history', {'copy_code':'001','page_size':1}, self.account)['items'][0]
++        oldest = query('history', {'copy_code':'001','page_size':1,'page':2}, self.account)['items'][0]
++        self.assertEqual(newest['borrowed_on'], '2026-12-01')
++        self.assertEqual(newest['due_on'], '2026-12-22')
++        self.assertEqual(oldest['operation_id'],borrow.pk)
++        self.assertEqual(oldest['due_on'],'2026-12-15')
++
++    def test_query_does_not_write(self):
++        from django.db import connections
++        self.operation()
++        def reject_write(execute, sql, params, many, context):
++            if sql.lstrip().split()[0].upper() in {'INSERT','UPDATE','DELETE','REPLACE'}:
++                raise AssertionError(sql)
++            return execute(sql,params,many,context)
++        with connections['default'].execute_wrapper(reject_write), connections['read'].execute_wrapper(reject_write):
++            query('history', {}, self.account)
+diff --git a/history/tests/test_views.py b/history/tests/test_views.py
+new file mode 100644
+index 0000000..06d793a
+--- /dev/null
++++ b/history/tests/test_views.py
+@@ -0,0 +1,89 @@
++import re
++from html import unescape
++from django.test import TransactionTestCase
++from library_core.models import UndoRecord
++from .test_queries import HistoryFixture
++
++class HistoryViewsTests(HistoryFixture, TransactionTestCase):
++    def test_auth_and_render(self):
++        self.assertEqual(self.client.get('/history').status_code,302)
++        self.assertEqual(self.client.get('/history/query').status_code,401)
++        self.operation()
++        self.client.force_login(self.account)
++        response=self.client.get('/history')
++        self.assertContains(response,'007')
++        self.assertNotContains(response,'<script>')
++        self.assertEqual(self.client.get('/history/query?unknown=x').status_code,400)
++        self.assertEqual(self.client.post('/history').status_code,405)
++        self.client.logout()
++        self.assertEqual(self.client.get('/history').status_code,302)
++        self.assertEqual(self.client.get('/history/query').status_code,401)
++
++    def test_expired_session(self):
++        from django.contrib.sessions.models import Session
++        from django.utils import timezone
++        from datetime import timedelta
++        self.client.force_login(self.account)
++        Session.objects.update(expire_date=timezone.now()-timedelta(seconds=1))
++        self.assertEqual(self.client.get('/history').status_code,302)
++        self.assertEqual(self.client.get('/history/query').status_code,401)
++
++    def test_error_filters_and_anonymous_priority(self):
++        self.assertEqual(self.client.get('/history/query?name=a&name=b').status_code,401)
++        self.client.force_login(self.account)
++        response=self.client.get('/history?copy_code=001&bad=x')
++        self.assertEqual(response.status_code,400)
++        self.assertContains(response,'value="001"',status_code=400)
++        self.assertNotContains(response,'无匹配历史',status_code=400)
++        self.assertNotContains(response,'共 ',status_code=400)
++
++    def test_inactive_and_chinese_labels(self):
++        self.copy.is_effective=False
++        self.copy.save()
++        self.operation('RETURN', after={'LOAN:1':{'status':'RETURNED','return_condition':'DAMAGED'}})
++        self.client.force_login(self.account)
++        response=self.client.get('/history')
++        self.assertContains(response,'资料已失效')
++        self.assertContains(response,'结束方式 归还')
++        self.assertContains(response,'册况 破损')
++
++    def test_duplicate_parameters_rejected_after_login(self):
++        self.client.force_login(self.account)
++        for url in ('/history?name=a&name=b','/history/query?name=a&name=b'):
++            self.assertEqual(self.client.get(url).status_code,400)
++
++    def test_filter_validation_matches_other_pages(self):
++        self.client.force_login(self.account)
++        self.assertEqual(self.client.get('/history/query?copy_code='+'9'*65).status_code,400)
++        self.assertEqual(self.client.get('/history/query?name='+'林'*101).status_code,400)
++        self.assertEqual(self.client.get('/history/query?copy_code='+'9'*64).status_code,200)
++        self.assertEqual(self.client.get('/history?copy_code='+'9'*65).status_code,400)
++
++    def test_pagination_links_preserve_filters(self):
++        ops=[self.operation() for _ in range(21)]
++        self.client.force_login(self.account)
++        first=self.client.get('/history?copy_code=001&page_size=1')
++        self.assertContains(first,'共 21 条')
++        self.assertContains(first,'#'+str(ops[-1].pk)+' 借出')
++        next_url='/history'+unescape(re.search(r'href="(\?[^"]*page=2[^"]*)"',first.content.decode()).group(1))
++        self.assertIn('copy_code=001',next_url)
++        self.assertIn('page_size=1',next_url)
++        second=self.client.get(next_url)
++        self.assertEqual(second.status_code,200)
++        self.assertContains(second,'#'+str(ops[-2].pk)+' 借出')
++        self.assertContains(second,'copy_code=001')
++        previous_url='/history'+unescape(re.search(r'href="(\?[^"]*page=1[^"]*)"',second.content.decode()).group(1))
++        self.assertIn('copy_code=001',previous_url)
++        self.assertIn('page_size=1',previous_url)
++
++    def test_undo_record_renders(self):
++        renew=self.operation('RENEW',{'LOAN:1':{'due_on':'2026-12-15'}},{'LOAN:1':{'due_on':'2026-12-22'}})
++        undo=self.operation('UNDO',after={'LOAN:1':{'due_on':'2026-12-15'}})
++        UndoRecord.objects.create(target_operation=renew,undo_operation=undo,reason='录入错误',
++            account=self.account,operator=self.operator,operator_name='管理员',operator_student_no='009',
++            occurred_at=undo.occurred_at)
++        self.client.force_login(self.account)
++        response=self.client.get('/history')
++        self.assertContains(response,'（已撤销）')
++        self.assertContains(response,'撤销 #'+str(undo.pk)+'：录入错误')
++        self.assertContains(response,'管理员 009')
+diff --git a/history/tests/__init__.py b/history/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/history/urls.py b/history/urls.py
+new file mode 100644
+index 0000000..fb1b0d8
+--- /dev/null
++++ b/history/urls.py
+@@ -0,0 +1,3 @@
++from django.urls import path
++from . import views
++urlpatterns = [path('history', views.records, name='history'), path('history/query', views.api, name='history-query')]
+diff --git a/history/views.py b/history/views.py
+new file mode 100644
+index 0000000..d25442a
+--- /dev/null
++++ b/history/views.py
+@@ -0,0 +1,50 @@
++from urllib.parse import urlencode
++from django.contrib.auth.decorators import login_required
++from django.contrib.auth.views import redirect_to_login
++from django.http import JsonResponse
++from django.shortcuts import render
++from django.views.decorators.cache import never_cache
++from django.views.decorators.http import require_GET
++from accounts.guards import AuthenticationRequired, require_authenticated_account
++from library_core.errors import DomainError, invalid
++from library_core.queries import query
++
++
++def result(request):
++    try:
++        require_authenticated_account(request.user)
++    except AuthenticationRequired as error:
++        raise DomainError(error.code, error.message, status=401) from None
++    if any(len(request.GET.getlist(key)) != 1 for key in request.GET):
++        raise invalid('参数不可重复。')
++    return query('history', request.GET.dict(), request.user)
++
++
++@never_cache
++@require_GET
++def api(request):
++    try:
++        return JsonResponse(result(request))
++    except DomainError as error:
++        return JsonResponse(error.as_dict(), status=error.status)
++
++
++@never_cache
++@login_required
++@require_GET
++def records(request):
++    try:
++        listing = result(request)
++    except DomainError as error:
++        if error.code == 'AUTH_REQUIRED':
++            return redirect_to_login(request.get_full_path())
++        return render(request, 'history/records.html', {'error': error, 'filters': request.GET.dict()}, status=error.status)
++    kinds = {'BORROW':'借出', 'RENEW':'续借', 'RETURN':'归还', 'MARK_LOST':'登记遗失', 'UNDO':'撤销', 'REGISTER_COPY':'图书建档', 'REGISTER_STUDENT':'学生建档', 'REPAIR':'修复'}
++    for item in listing['items']:
++        item['kind_label'] = kinds.get(item['kind'], item['kind'])
++        item['end_label'] = {'RETURNED':'归还', 'LOST':'遗失'}.get(item['end_method'], '—')
++        item['condition_label'] = {'GOOD':'完好', 'DAMAGED':'破损'}.get(item['return_condition'], '—')
++    filters = request.GET.dict()
++    return render(request, 'history/records.html', {'listing': listing, 'filters': filters,
++        'next_url': '?' + urlencode(dict(filters, page=listing['page']+1)) if listing['page']*listing['page_size'] < listing['total'] else None,
++        'previous_url': '?' + urlencode(dict(filters, page=listing['page']-1)) if listing['page'] > 1 else None})
+diff --git a/history/__init__.py b/history/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/library_core/migrations/0002_undorecord.py b/library_core/migrations/0002_undorecord.py
+new file mode 100644
+index 0000000..e0c29f8
+--- /dev/null
++++ b/library_core/migrations/0002_undorecord.py
+@@ -0,0 +1,34 @@
++# Generated by Django 5.2.20 on 2026-12-12 06:21
++
++import django.db.models.deletion
++from django.conf import settings
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++
++    dependencies = [
++        ('accounts', '0001_initial'),
++        ('library_core', '0001_initial'),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.CreateModel(
++            name='UndoRecord',
++            fields=[
++                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
++                ('reason', models.CharField(max_length=1000)),
++                ('operator_name', models.CharField(max_length=100)),
++                ('operator_student_no', models.CharField(max_length=32)),
++                ('occurred_at', models.DateTimeField()),
++                ('account', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to=settings.AUTH_USER_MODEL)),
++                ('operator', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='accounts.operator')),
++                ('target_operation', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name='undo_record', to='library_core.operation')),
++                ('undo_operation', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name='undo_target', to='library_core.operation')),
++            ],
++            options={
++                'abstract': False,
++            },
++        ),
++    ]
+diff --git a/templates/history/records.html b/templates/history/records.html
+new file mode 100644
+index 0000000..349adcb
+--- /dev/null
++++ b/templates/history/records.html
+@@ -0,0 +1,27 @@
++{% extends "base.html" %}
++{% block title %}借阅历史{% endblock %}
++{% block content %}
++<h1>借阅历史</h1><a href="{% url 'loan-records' %}">当前借阅</a>
++{% if error %}<p role="alert">{{ error.message }}</p>{% endif %}
++<form method="get">
++<label>册号<input name="copy_code" value="{{ filters.copy_code }}"></label>
++<label>书名<input name="title" value="{{ filters.title }}"></label>
++<label>班级<input name="class_name" value="{{ filters.class_name }}"></label>
++<label>学号<input name="student_no" value="{{ filters.student_no }}"></label>
++<label>姓名<input name="name" value="{{ filters.name }}"></label>
++<button>查询</button></form>
++{% if not error %}
++<p>共 {{ listing.total }} 条；业务日期 {{ listing.today }}；时间均为北京时间。</p>
++{% for item in listing.items %}<article>
++<h2>#{{ item.operation_id }} {{ item.kind_label }}{% if item.is_undone %}（已撤销）{% endif %}</h2>
++<p>当前资料：{{ item.current_copy.copy_code }} {{ item.current_copy.title }}{% if item.current_copy and not item.current_copy.is_effective %}（资料已失效）{% endif %}；{{ item.current_student.class_name }} {{ item.current_student.student_no }} {{ item.current_student.name }}{% if item.current_student and not item.current_student.is_effective %}（资料已失效）{% endif %}</p>
++<p>借阅编号 {{ item.loan_id|default_if_none:"—" }}；借出 {{ item.borrowed_on|default_if_none:"—" }}；原到期 {{ item.before_due_on|default_if_none:"—" }}；当时到期 {{ item.due_on|default_if_none:"—" }}</p>
++<p>结束方式 {{ item.end_label }}；归还日 {{ item.returned_on|default_if_none:"—" }}；册况 {{ item.condition_label }}；备注 {{ item.damage_note|default_if_none:"—" }}；曾逾期 {{ item.was_overdue|yesno:"是,否" }}</p>
++<p>{{ item.account_name }} / {{ item.operator_name }} / {{ item.operator_student_no }} / {{ item.occurred_at }}</p>
++{% if item.undo_record %}<p>撤销 #{{ item.undo_record.undo_operation_id }}：{{ item.undo_record.reason }}；{{ item.undo_record.occurred_at }}；{{ item.undo_record.operator_name }} {{ item.undo_record.operator_student_no }}</p>{% endif %}
++<details><summary>原始审计详情</summary><p>输入：{{ item.input }}</p><p>变更前：{{ item.before_fields }}</p><p>变更后：{{ item.after_fields }}</p></details>
++</article>{% empty %}<p>{% if listing.total %}本页无记录，共 {{ listing.total }} 条，请返回前页。{% else %}无匹配历史。{% endif %}</p>{% endfor %}
++{% if previous_url %}<a href="{{ previous_url }}">上一页</a>{% endif %}
++{% if next_url %}<a href="{{ next_url }}">下一页</a>{% endif %}
++{% endif %}
++{% endblock %}

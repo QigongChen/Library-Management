@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}借阅历史{% endblock %}
+{% block content %}
+<h1>借阅历史</h1><a href="{% url 'loan-records' %}">当前借阅</a>
+{% if error %}<p role="alert">{{ error.message }}</p>{% endif %}
+<form method="get">
+<label>册号<input name="copy_code" value="{{ filters.copy_code }}"></label>
+<label>书名<input name="title" value="{{ filters.title }}"></label>
+<label>班级<input name="class_name" value="{{ filters.class_name }}"></label>
+<label>学号<input name="student_no" value="{{ filters.student_no }}"></label>
+<label>姓名<input name="name" value="{{ filters.name }}"></label>
+<button>查询</button></form>
+{% if not error %}
+<p>共 {{ listing.total }} 条；业务日期 {{ listing.today }}；时间均为北京时间。</p>
+{% for item in listing.items %}<article>
+<h2>#{{ item.operation_id }} {{ item.kind_label }}{% if item.is_undone %}（已撤销）{% endif %}</h2>
+<p>当前资料：{{ item.current_copy.copy_code }} {{ item.current_copy.title }}{% if item.current_copy and not item.current_copy.is_effective %}（资料已失效）{% endif %}；{{ item.current_student.class_name }} {{ item.current_student.student_no }} {{ item.current_student.name }}{% if item.current_student and not item.current_student.is_effective %}（资料已失效）{% endif %}</p>
+<p>借阅编号 {{ item.loan_id|default_if_none:"—" }}；借出 {{ item.borrowed_on|default_if_none:"—" }}；原到期 {{ item.before_due_on|default_if_none:"—" }}；当时到期 {{ item.due_on|default_if_none:"—" }}</p>
+<p>结束方式 {{ item.end_label }}；归还日 {{ item.returned_on|default_if_none:"—" }}；册况 {{ item.condition_label }}；备注 {{ item.damage_note|default_if_none:"—" }}；曾逾期 {{ item.was_overdue|yesno:"是,否" }}</p>
+<p>{{ item.account_name }} / {{ item.operator_name }} / {{ item.operator_student_no }} / {{ item.occurred_at }}</p>
+{% if item.undo_record %}<p>撤销 #{{ item.undo_record.undo_operation_id }}：{{ item.undo_record.reason }}；{{ item.undo_record.occurred_at }}；{{ item.undo_record.operator_name }} {{ item.undo_record.operator_student_no }}</p>{% endif %}
+<details><summary>原始审计详情</summary><p>输入：{{ item.input }}</p><p>变更前：{{ item.before_fields }}</p><p>变更后：{{ item.after_fields }}</p></details>
+</article>{% empty %}<p>{% if listing.total %}本页无记录，共 {{ listing.total }} 条，请返回前页。{% else %}无匹配历史。{% endif %}</p>{% endfor %}
+{% if previous_url %}<a href="{{ previous_url }}">上一页</a>{% endif %}
+{% if next_url %}<a href="{{ next_url }}">下一页</a>{% endif %}
+{% endif %}
+{% endblock %}
